@@ -52,6 +52,30 @@ qualification, the complete required DOM comparison and sustained memory remain 
 [Bounded MDN evidence](integration.md#bounded-mdn-013-evidence) uses 0.1.3 and
 does not qualify the published 0.1.4 package.
 
+## V8 JIT check, 2026-11-27
+
+On `ba9e3b6`, eight Node 24.18.0 processes traced normal V8 tiering with
+rebuilt pooled Wasm (`--trace-opt --trace-deopt --trace-wasm-compilation-times`).
+Six exercised a 512-link scan, class callbacks and parent selectors: each
+loader alone, then all four combinations of two live documents. Two more ran
+the [HTML, sitemap and SVG workloads](../demo/workload.js), one per loader.
+`eq`, `attr` and the class-edit helper reached TurboFan. Opening a second
+document triggered 9 bailouts with the same loader and 14–18 when switching
+loaders. None of the eight traces reported a bailout or code invalidation in
+either steady block. The separate final identity check did trigger a Proxy
+getter bailout in runs using the compatible loader.
+
+An inlining trace showed that V8 inlined `eq()` into the scan but declined
+`attr()`. Moving its object setter to a helper reduced `attr` from 651 to
+354 bytecode bytes and let V8 inline it too. On a saved, processed MDN page
+with 1,623 links, this split won all four fast-mode comparisons in fresh
+processes. In the same-isolate check (12 ABBA/BAAB blocks, opposite warmup
+orders), median split/original time was **0.956 fast and 1.138 compatible**;
+identical-code controls were **1.046 and 1.131**, respectively. Every href
+and all four serialized replay outputs matched Cheerio. The apparent fast
+gain and adverse compatible result did not establish a benefit across loaders.
+The split was discarded; these measurements do not cover a full crawl.
+
 ## Complete MDN replay, 2026-11-26
 
 This panel measured the **November 25 candidate before the regression repair**.
