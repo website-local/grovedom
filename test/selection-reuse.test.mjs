@@ -1,7 +1,70 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { load, loadFast } from '../diagnostics/index.js';
 import { load as cheerio } from 'cheerio';
+import { load, loadFast } from '../diagnostics/index.js';
+
+test('fast eq retains its member across edits and reads the replacement after splice or merge', () => {
+  const $ = loadFast('<main><i title="a"></i><i title="b"></i><option>label</option><input type="checkbox"></main>');
+  const rows = $('i'), a = rows.get(0), b = rows.get(1), picked = rows.eq(-1);
+  try {
+    rows.splice(1, 1, a);
+    assert.equal(picked.attr('title'), 'b');
+    $(b).attr('title', 'live').remove();
+    assert.equal(picked.attr('title'), 'live');
+    assert.equal(picked.end(), rows);
+    assert.deepEqual(picked.splice(0, 1, a), [b]);
+    assert.equal(picked.attr('title'), 'a');
+    assert.deepEqual(picked.splice(0, 1), [a]);
+    assert.equal(picked.attr('title'), undefined);
+    $.merge(picked, [b, a]);
+    assert.equal(picked.attr('title'), 'live');
+    assert.deepEqual(picked.get(), [b, a]);
+    assert.equal($('option').first().attr('value'), 'label');
+    assert.equal($('input').first().attr('value'), 'on');
+    assert.equal(rows.eq(99).attr('value'), undefined);
+  } finally { $.dispose(); }
+  assert.throws(() => picked.attr('title'), {code: 'ERR_GROVEDOM_DISPOSED'});
+});
+
+test('fast eq ignores inherited read-only record fields during capture and replacement', () => {
+  const $ = loadFast('<i title="a"></i><i title="b"></i>');
+  try {
+    const items = $('i'), first = items.get(0);
+    for (const key of ['list', 'state', 'previous']) {
+      const prior = Object.getOwnPropertyDescriptor(Object.prototype, key);
+      let captured, replaced, parent;
+      try {
+        Object.defineProperty(Object.prototype, key, { value: null, writable: false, configurable: true });
+        const last = items.last();
+        captured = last.attr('title');
+        parent = last.end();
+        last.splice(0, 1, first);
+        replaced = last.attr('title');
+      } finally {
+        if (prior) Object.defineProperty(Object.prototype, key, prior);
+        else delete Object.prototype[key];
+      }
+      assert.deepEqual([captured, replaced], ['b', 'a']);
+      assert.equal(parent, items);
+    }
+  } finally { $.dispose(); }
+});
+
+test('attribute reads on ordinary selections ignore inherited IDs', () => {
+  for (const loader of [load, loadFast]) {
+    const $ = loader('<i title="a"></i><i title="b"></i>');
+    const items = $('i'), last = items.last(), prior = Object.getOwnPropertyDescriptor(Object.prototype, 'id');
+    try {
+      Object.defineProperty(Object.prototype, 'id', { value: 1, configurable: true, writable: true });
+      assert.equal(items.attr('title'), 'a');
+      assert.equal(last.attr('title'), 'b');
+    } finally {
+      if (prior) Object.defineProperty(Object.prototype, 'id', prior);
+      else delete Object.prototype.id;
+      $.dispose();
+    }
+  }
+});
 
 for (const [mode, loader] of [['compatible', load], ['fast', loadFast]]) {
   for (const execution of ['buffered', 'direct']) {

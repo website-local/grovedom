@@ -4,6 +4,14 @@
 
 Experimental development cycle.
 
+- Batch fixed-string class edits and string `closest()` traversal, and reject
+  impossible immediate parents in child selectors before running the full matcher.
+- Apply class callback results to the live element. An empty string or an array
+  with no class tokens leaves pending writes for the next DOM read.
+- Capture the node ID for fast `eq(i).attr(name)` reads without allocating a
+  one-element array. Retained selections keep their membership across edits.
+  See the [correctness checks](docs/testing.md#current-qualification) and
+  [measured workloads and limits](docs/benchmarks.md#current-result).
 - Record the 0.1.4 npm publication and its separate development/release CI
   receipts. Advance package metadata and the Release default to 0.1.5, with
   the Browser demo default at v0.1.4.

@@ -62,28 +62,33 @@ export function createOperations(kernel) {
     }
     function enqueue(state, ids, op, a = '', b = '') {
         alive(state);
-        if (!ids.length)
+        const count = ids.length;
+        if (!count)
             return;
         state.attributeSnapshot = null;
         if (op >= 3) state.treeVersion++;
         // Bound retained batching storage. One large command can exceed this threshold.
-        if (state.wordLength + ids.length + 6 > 16384 || state.byteLength + 3 * (a.length + b.length) > 65536)
+        const neededBytes = 3 * (a.length + b.length);
+        if (state.wordLength + count + 6 > 16384 || state.byteLength + neededBytes > 65536)
             flush(state);
-        state.words = grow(state.words, state.wordLength + 6 + ids.length);
-        state.payload = grow(state.payload, state.byteLength + 3 * (a.length + b.length));
+        const offset = state.wordLength, end = offset + 6 + count;
         const ao = state.byteLength;
-        const al = encode(a, state.payload, ao);
+        if (end > state.words.length) state.words = grow(state.words, end);
+        if (ao + neededBytes > state.payload.length) state.payload = grow(state.payload, ao + neededBytes);
+        const words = state.words, payload = state.payload;
+        const al = encode(a, payload, ao);
         const bo = ao + al;
-        const bl = encode(b, state.payload, bo);
-        const offset = state.wordLength, words = state.words;
+        const bl = b.length ? encode(b, payload, bo) : 0;
         words[offset] = op;
-        words[offset + 1] = ids.length;
+        words[offset + 1] = count;
         words[offset + 2] = ao;
         words[offset + 3] = al;
         words[offset + 4] = bo;
         words[offset + 5] = bl;
-        words.set(ids, offset + 6);
-        state.wordLength += 6 + ids.length;
+        // Callback writes usually have one ID; preserve the bulk copy for collections.
+        if (count === 1) words[offset + 6] = ids[0];
+        else words.set(ids, offset + 6);
+        state.wordLength = end;
         state.byteLength = bo + bl;
         if (state.direct)
             flush(state);
@@ -321,10 +326,10 @@ export function createOperations(kernel) {
     function attributes(state, ids) { const value = read(state, ids, 7); return value === undefined ? undefined : JSON.parse(value); }
     function attributeValue(state, ids, name) {
         const result = read(state, ids, 1, name);
-        if (result === undefined && name === 'value' && ids.length) {
+        if (result === undefined && name === 'value' && (typeof ids === 'number' || ids.length)) {
             const tag = read(state, ids, 5);
             if (tag === 'option')
-                return read(state, ids[0], 2);
+                return read(state, typeof ids === 'number' ? ids : ids[0], 2);
             if (tag === 'input') {
                 const type = read(state, ids, 1, 'type');
                 if (type === 'checkbox' || type === 'radio') return 'on';

@@ -6,6 +6,22 @@ import { load, measurement } from '../diagnostics/instrumented.js';
 import { kernel } from '../diagnostics/kernel.js';
 
 const shapes = {
+    fixedClasses(load, size) {
+        const $ = load('<main>' + '<a class="one\ttwo">link</a>'.repeat(size) + '</main>');
+        const nodes = $('a');
+        return { $, run: () => { nodes.addClass('external marked').removeClass('marked'); return $.html(); } };
+    },
+    closest(load, size) {
+        const $ = load('<main>' + '<section class="example"><div><pre><code>x</code></pre></div></section>'.repeat(size) + '</main>');
+        const nodes = $('code');
+        return { $, run: () => nodes.closest('section.example'), output: nodes => nodes.length };
+    },
+    childGuard(load, size) {
+        const $ = load('<main><template></template>' + '<pre class="ordinary"><code>x</code></pre>'.repeat(size)
+            + '<pre class="interactive"><code>match</code></pre></main>');
+        const nodes = $('code');
+        return { $, run: () => nodes.filter('.interactive > code, .absent > code'), output: nodes => nodes.text() };
+    },
     childEdges(load, size) {
         const $ = load('<main>' + Array.from({ length: size }, (_, i) => `<i data-i="${i}"></i>`).join('') + '</main>');
         const node = $('main')[0];

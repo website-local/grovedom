@@ -46,6 +46,34 @@ No new downstream product defect was identified in the review of this evidence.
 The evidence supports continued experimental evaluation, not removal of the
 experimental designation. It contains no 0.1.4 consumer qualification.
 
+## Current source replay, 2026-11-26
+
+The [direct loader comparison](history/fast-selection.md#whole-offline-crawl)
+uses the November 26 source, both loaders in one V8 isolate and the same retained
+consumer. All 80 crawls, including warmups and controls, matched the output
+and cleanup oracles. After warming both modes, fast / compatible application
+ratios were .952 and .555 in opposite balanced orders. The spread and the
+first-crawl penalty in the earlier two-run pairs limit the timing conclusion.
+
+The [regression review replay](history/regression-review.md#complete-consumer-replay-with-the-final-kernel)
+held MDN 0.7.5 / engine `1cb1299` fixed. All 49 fresh processes matched 145
+responses, 197 exact files, 2,842 distinct discovery tuples, publication,
+outcome and link checks, and complete cleanup. Paired application elapsed
+ratios against the November 25 candidate were .912 for `load` and 1.057 for
+`loadFast`; CPU ratios were .933 and 1.004. The identical HEAD control ranged
+from .392 to 1.330. Those results do not establish a reliable consumer speedup.
+
+One later JS change fixed a whitespace-only class in named `toggleClass`.
+A counted compatible replay observed zero calls to this method; separate,
+uninstrumented replays of both final-source loaders passed the same exact oracles.
+The earlier [36-run panel](benchmarks.md#complete-mdn-replay-2026-11-26)
+used the November 25 source and must not be combined with this comparison.
+The November 27 callback and selection fixes were not replayed in the consumer.
+
+These source-level results neither qualify a published package nor include
+the current engine `4151d03`, downstream reordering, a live full crawl or browser
+execution. No retained MDN runtime, consumer source or dependency pin changed.
+
 ## Historical reference replay
 
 <a id="corpus"></a>
@@ -56,6 +84,15 @@ provenance. They use fixed responses and mocked downloads; neither is a complete
 crawl. Recheck source, lockfile and installed dependencies before reuse.
 
 ## Adoption steps
+
+The 2026-11-25 optimization handoff orders implementation as GroveDOM, then
+website-scrap-engine, then MDN changes together with its engine adoption. The
+engine's `docs/grovedom.md` and MDN's `docs/local-engine.md` contain the concrete
+call-site and ordering constraints. The library's
+[focused measurements](history/regression-review.md#final-kernel-comparison)
+and [complete retained replay](history/regression-review.md#complete-consumer-replay-with-the-final-kernel)
+are separate from published-package qualification; general-workload performance
+remains unresolved. No downstream runtime or pin changed in that work.
 
 Preserve the qualified **0.1.3** replay as a reference. Qualify the published
 **0.1.4** package against the adopted MDN/engine sources before claiming current

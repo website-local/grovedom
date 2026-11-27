@@ -3,6 +3,33 @@ import assert from 'node:assert/strict';
 import { load } from '../diagnostics/index.js';
 import { load as cheerio } from 'cheerio';
 
+for (const xml of [false, true]) test(`child guards observe current parents, names and attributes (xml=${xml})`, () => {
+  const trace = loader => {
+    const $ = loader('<main><section class="code-example"><pre class="html interactive-example"><code id="a"/></pre>' +
+      '<pre class="css"><code id="b"/></pre></section><template><pre class="html"><code id="c"/></pre></template></main>', { xml });
+    try {
+      const selectors = ['.code-example > .html.interactive-example > code, .code-example > .css > code',
+        '.future > code, unknown-parent > code', '[data-parent] > code', 'pre > code',
+        'section code, .html + pre > code', ':not(.missing) > code'];
+      const observe = () => selectors.map(s => [names($, $(s)), names($, $('code').filter(s))]);
+      const result = [observe()];
+      $('#b').parent().attr('class', 'html interactive-example future').attr('data-parent', '');
+      result.push(observe());
+      $('#b').parent().prop('tagName', 'unknown-parent');
+      result.push(observe());
+      const detached = $('#a').parent().remove();
+      result.push(observe(), names($, detached.find('[data-parent] > code')));
+      detached.attr('data-parent', 'yes');
+      result.push(names($, detached.children().filter('[data-parent] > code')));
+      $('main').append(detached);
+      $('#b').parent().removeAttr('data-parent').removeClass('future');
+      result.push(observe(), $.html());
+      return result;
+    } finally { $.dispose?.(); }
+  };
+  assert.deepEqual(trace(load), trace(cheerio));
+});
+
 const misses = '#missing-a, .missing-b, absent-c, .missing-d, #missing-e, absent-f, .missing-g';
 const names = ($, selection) => selection.map((_, node) => $(node).attr('id') ?? node.name).get();
 

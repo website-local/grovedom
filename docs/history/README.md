@@ -23,6 +23,8 @@ Use [the current README](../../README.md) for setup and support status.
 - [Style and literal-wrapper reuse](operation-reuse.md)
 - [Kernel work reductions](kernel-work-reduction.md)
 - [Namespace lifetime and selection reuse](selection-and-namespace-reuse.md)
+- [Buffered class and general-workload regression review](regression-review.md)
+- [Fast selections and the same-VM MDN comparison](fast-selection.md)
 - [Memory measurements](memory.md)
 - [Stack audit](stack.md)
 - [Dependency and optimization research](research.md)

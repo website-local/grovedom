@@ -19,11 +19,126 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
+### 0.1.5 commit review, 2026-11-27
+
+Three new cases failed on the November 26 Wasm build and passed after the
+facade fixes. Both loaders now resolve a class callback's return value before
+observing writes it queued. No-op results leave a buffered XML error for the
+next DOM read; real edits still observe it. Fast `eq()` also retains and
+replaces its member when the host defines read-only properties on `Object.prototype`.
+
+| Final local check | Result |
+|---|---|
+| Full suites, 92 files and 2,983 cases per backend | Pooled Wasm: 2,932 passed, 51 excluded. Native: 2,920 passed, 63 excluded. Zero failures. |
+| Seeded fuzz, each backend | Seed 1738742569: 200 cases / 400 executions; no live documents or backing bytes at exit. |
+| Additional Cheerio comparisons, each backend | 5,280 class cases and 1,280 selector cases matched across both loaders, HTML/XML and buffered/direct execution. All 33 structural cases also matched on Wasm. |
+| Selection, traversal and transfer tests on other Wasm heaps | Document: 96 passed. Global: 95 passed, one excluded. |
+| Assembled packages and portable VM | 76 public contracts per Node, browser and native entry and per package worker. Normal and fallback browser VMs each passed 810 with 35 excluded. |
+| Native allocation failures | The kernel and patched Lexbor were rebuilt with ASan/UBSan. The fault harness passed, including partial class edits and recovery. |
+
+TypeScript 6.0.3 passed the standalone Node/native and browser fixtures with
+strict library checks. The workspace fixture passed with ES2022 and Node types;
+all four project files also passed diagnostics with the original configuration.
+The one-shot workspace run, which also checks external declarations together,
+exceeded the local memory budget. No declarations changed. The November 26
+consumer and timing results below predate these fixes; hosted CI and actual
+browser execution were not part of this review.
+
+### 0.1.5 fast selection, 2026-11-26
+
+Both final suites covered 92 files and 2,980 cases: pooled Wasm passed 2,929
+with 51 excluded; native passed 2,917 with 63 excluded. No failures. New cases
+cover fast single-member snapshots, live buffered edits, disposal, `splice`,
+`merge`, form-value fallbacks and inherited IDs on ordinary selections.
+Seed 1738742569 passed 200 fuzz cases / 400 executions per backend, with zero
+live documents or backing bytes at exit. The 53 selection/transfer cases also
+passed on document heaps and on the global heap (one exclusion there).
+
+The assembled Node, browser and native entries passed 76 public contracts each;
+normal and fallback browser VMs each passed 810 with 35 excluded. Workspace
+and package declarations passed, as did all 33 structural shapes. The
+[fast-mode review](history/fast-selection.md) records 80 complete offline
+consumer replays with exact outputs and cleanup. These are local source and
+package checks; published-package consumer qualification is still open.
+
+### 0.1.5 regression repair, 2026-11-26
+
+The [review](history/regression-review.md) reproduced two error-ordering
+regressions against HEAD and class callback/whitespace differences against
+Cheerio. Eight new cases failed on the previous candidate. A ninth checks
+whole UTF-8 code points at a class boundary; a tenth covers named toggling
+on whitespace-only, missing and empty class values. The fixtures also cover
+array getters, repeated origins, committed writes preceding a failed XML edit
+and empty selections.
+
+Both final suites ran on Node 24.18.0 JIT, using matching release binaries:
+
+| Check | Result |
+|---|---|
+| Pooled Wasm, 92 files | 2,978 cases: 2,927 passed, 51 excluded, zero failures |
+| Native, same 92 files | 2,978 cases: 2,915 passed, 63 excluded, zero failures |
+| Fuzz, each backend | Seed 1738742569: 200 cases / 400 executions, 22 malformed-safety cases and 22 rejected executions; zero live documents or backing bytes at exit |
+| Complete retained MDN replay | All 49 comparison runs and both uninstrumented final-JS checks matched the 145 responses, 197 files and 2,842 distinct discovery tuples, with complete cleanup |
+
+The assembled package passed 76 public contracts per Node, browser and native
+entry. Both portable browser VM modes passed all 16 modules and release
+contracts, with 810 cases passed and 35 excluded each. Workspace and standalone
+package declarations passed. All 33 structural shapes matched Cheerio. Additional
+boundary/transfer tests passed on document Wasm heaps (42) and the global heap
+(41, one exclusion). The native allocation-failure suite passed under ASan and
+UBSan, including partial class edits and successful recovery. The guarded
+build driver timed out during compilation; the same source, flags and verified
+dependency library were compiled separately and the complete harness then ran.
+These results apply to the [final local build](history/regression-review.md#final-named-toggle-correction),
+not the previous candidate below. An actual browser and hosted release CI were
+not part of this review.
+
+### 0.1.5 usage-informed optimization
+
+The now-superseded 2026-11-25 candidate on `1209e92` added parent-selector
+guards, ordered fixed-string class commands and string `closest` traversal.
+Its matching O3/ThinLTO builds used existing Clang 19.1.7 and the
+pinned, verified Lexbor source/patches; checks ran under Node 24.18.0 JIT.
+
+| Check | Result |
+|---|---|
+| Full pooled-Wasm suite | 92 files / 2,968 cases: 2,917 passes, 51 exclusions, zero failures |
+| Full native suite | Same 92 files / 2,968 cases: 2,905 passes, 63 exclusions, zero failures |
+| Seeded fuzz, each backend | Seed 1738742569; 200 cases / 400 buffered/direct executions, 22 malformed-safety cases and 22 rejected executions; zero live documents/backing bytes afterward |
+| Assembled public package contracts | 76 checks each through Node, browser and native entries |
+| Assembled portable browser VM, normal and fallback | Each: sixteen ESM modules, release contracts, 810 passes / 35 exclusions, zero failures |
+| Declarations | Workspace and standalone assembled Node/native/browser declarations pass with existing TypeScript 6.0.3 |
+| Structural diagnostics | 33 authored shapes match Cheerio; final live document/backing counters are zero |
+| Saved-page and exercise comparisons | Every final timing replay matches Cheerio 1.2.0 for its observed result, including exact serialized output and source-row counts on the four saved slices |
+| Complete retained MDN replay, 2026-11-26 | 36 timed runs plus three profiles pass: 145 responses, 197 exact files, 2,842 distinct discovery tuples, publication/outcome/link oracles and complete cleanup; both source loaders on retained engine `1cb1299` |
+
+New differential tests cover class whitespace/duplicates, duplicate node visits,
+callbacks, detached nodes, both loaders, HTML/XML and buffered/direct execution;
+closest origin/order/template/context/error behavior; and parent-guard mutation,
+rename, missing-name resolution and detached scope. Early new-test attempts had
+nine, then one assertion failure because the checker assumed Cheerio honored
+the optional closest context and GroveDOM template roots had nodeType 11. Those
+expectations were corrected; the 78-case focused group and full suites then
+passed. A later dispatch experiment was withdrawn, and the final rebuilt Wasm
+is byte-identical to the candidate used in the full suites and final timing panel.
+
+These are local correctness results, not hosted CI, actual-browser testing,
+published-package consumer qualification or a sustained-memory claim. This
+checkpoint did not repeat sanitizer/fault-injection or every Wasm heap mode.
+[Performance evidence](benchmarks.md#015-usage-informed-optimization-2026-11-25)
+keeps the adverse general-workload timings and unresolved non-regression separate.
+The subsequent [complete consumer panel](benchmarks.md#complete-mdn-replay-2026-11-26)
+uses fresh matching builds of HEAD and this candidate. It does not install a
+published package, adopt engine `4151d03`, or qualify sustained memory.
+Temporary builds and raw receipts are cleaned under the workspace retention rule.
+
+### Published 0.1.4
+
 <a id="014-namespace-selection-and-decoding-review"></a>
 Experimental **0.1.4 is published on npm**. Its namespace and selection changes
 landed in `5026b83`; `aaf989b` withdrew the direct byte-input shortcut to restore
-ordinary Node decoding. Development 0.1.5 currently changes documentation and
-version metadata only.
+ordinary Node decoding. Commit `1209e92` changed documentation and version
+metadata only; the 0.1.5 implementation above was qualified separately.
 
 | Checkpoint | Evidence |
 |---|---|

@@ -1,4 +1,4 @@
-import { alive, unsupported, empty } from './common.js';
+import { alive, unsupported, empty, singleMemberId } from './common.js';
 import { xmlFlags, snapshotXMLOptions, serializerOptions } from './options.js';
 import { createOperations } from './operations.js';
 import { createNodes } from './nodes.js';
@@ -58,7 +58,23 @@ export function createFacade(kernel, decodeInput) {
         alive(value.state);
         return value;
     }
+    class SingleMember {
+        state;
+        [singleMemberId];
+        previous;
+        #list;
+        constructor(state, id, previous) {
+            this.state = state;
+            this[singleMemberId] = id;
+            this.previous = previous;
+        }
+        get ids() { return this.#list ??= Uint32Array.of(this[singleMemberId]); }
+        set ids(list) { this.#list = list; this[singleMemberId] = 0; }
+    }
     function selection(state, ids, previous) {
+        // Fast eq() snapshots one ID. Materialize its array only for operations
+        // that need a collection, including splice/merge replacing membership.
+        if (typeof ids === 'number') return new Selection(new SingleMember(state, ids, previous));
         const value = { state, ids, previous };
         const target = new Selection(value);
         return state.fast ? target : new Proxy(target, selectionProxy);

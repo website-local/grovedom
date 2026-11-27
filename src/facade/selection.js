@@ -1,4 +1,4 @@
-import { alive, unsupported, empty, boolAttributes } from './common.js';
+import { alive, unsupported, empty, boolAttributes, singleMemberId } from './common.js';
 import { parseStyle } from './style.js';
 const readOnlyProperties = new Set(['type', 'nodeType', 'children', 'childNodes', 'parent', 'parentNode',
     'next', 'prev', 'nextSibling', 'previousSibling', 'firstChild', 'lastChild']);
@@ -29,7 +29,7 @@ function filterIds(ids, wanted, include) {
 }
 // Methods retain selection snapshots. Helpers are bound once per facade.
 export function createSelection(context) {
-    const { kernel, entry, wrap, selection, inputIds, nodeIds, query, matches, flush, edit, NodeHandle, attributes, attributeValue, enqueue, read, attributeCallback, textCallback, mapped, until, classes, content, wrapping, data, removeData } = context;
+    const { kernel, entry, wrap, selection, inputIds, nodeIds, query, matches, flush, edit, NodeHandle, attributes, attributeValue, enqueue, read, attributeCallback, textCallback, mapped, until, traverseUntil, classes, content, wrapping, data, removeData } = context;
     function setProperty(source, name, value) {
         const { state, ids } = entry(source);
         if (name === 'namespace')
@@ -132,7 +132,8 @@ export function createSelection(context) {
                 return selection(state, empty, this);
             if (index < 0)
                 index += ids.length;
-            return selection(state, index >= 0 && index < ids.length ? ids.subarray(index, index + 1) : empty, this);
+            if (index < 0 || index >= ids.length) return selection(state, empty, this);
+            return selection(state, state.fast ? ids[index] : ids.subarray(index, index + 1), this);
         }
         first() { return this.eq(0); }
         last() { return this.eq(-1); }
@@ -257,10 +258,10 @@ export function createSelection(context) {
             return false;
         }
         attr(name, value) {
-            const { state, ids } = this._state;
-            if (!arguments.length)
-                return attributes(state, ids);
+            const record = this._state, { state } = record;
+            if (!arguments.length) return attributes(state, record.ids);
             if (name && typeof name === 'object') {
+                const ids = record.ids;
                 alive(state);
                 for (let i = 0, length = ids.length; i < length; i++) {
                     const id = ids[i];
@@ -294,7 +295,7 @@ export function createSelection(context) {
                 throw new TypeError('Invalid attribute name');
             }
             if (arguments.length === 1)
-                return attributeValue(state, ids, name);
+                return attributeValue(state, record[singleMemberId] || record.ids, name);
             if (value === undefined) {
                 alive(state);
                 return this;
@@ -304,7 +305,7 @@ export function createSelection(context) {
             }
             if (value !== null && typeof value === 'object')
                 return this.each(function () { if (this.nodeType === 1) state.api(this).attr(name, String(value)); });
-            enqueue(state, ids, value === null ? 2 : 1, name, value === null ? '' : String(value));
+            enqueue(state, record.ids, value === null ? 2 : 1, name, value === null ? '' : String(value));
             return this;
         }
         removeAttr(names) {
@@ -345,9 +346,16 @@ export function createSelection(context) {
         prevUntil(stop, selector) { return until(this, 7, stop, selector); }
         parentsUntil(stop, selector) { return until(this, 9, stop, selector); }
         closest(selector, context) {
-            const { state, ids } = entry(this), result = [], one = new Uint32Array(1);
-            let seen;
+            const { state, ids } = entry(this);
             const stop = context instanceof NodeHandle && context._state.state === state ? context._state.id : 0;
+            if (typeof selector === 'string' && selector && ids.length) {
+                // A context equal to every origin stops before even a type read.
+                if (stop && ids.every(id => id === stop)) return selection(state, empty, this);
+                const found = traverseUntil(state, ids, 10, selector, stop ? Uint32Array.of(stop) : empty);
+                if (found !== null) return selection(state, found, this);
+            }
+            const result = [], one = new Uint32Array(1);
+            let seen;
             if (selector) for (let i = 0, length = ids.length; i < length; i++) {
                 let id = ids[i];
                 while (id && id !== stop) {

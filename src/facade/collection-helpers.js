@@ -1,6 +1,7 @@
 import { alive, empty } from './common.js';
 const classToken = /\S+/g;
 const whitespaceRun = /\s+/;
+const surrogate = /[\uD800-\uDFFF]/;
 export function createCollectionHelpers(context) {
     const { kernel, isSelection, NodeHandle, wrap, selection, inputIds, nodeIds, entry, edit, enqueue, flush, traverseUntil } = context;
     class MappedCollection extends Array {
@@ -103,22 +104,51 @@ export function createCollectionHelpers(context) {
         return result ?? [];
     }
     function classes(source, action, value, force, argc) {
-        const { state } = source._state;
+        const { state, ids } = entry(source);
         // String inputs are immutable. Array getters and callbacks are still
         // evaluated separately for each node, in their original order.
-        const fixed = typeof value === 'string' && value
-            ? action === 'remove' ? classTokens(value) : value.split(whitespaceRun) : null;
+        let fixed;
+        if (typeof value === 'string' && value) {
+            if (action !== 'toggle' && !surrogate.test(value)) {
+                // A single token is already in kernel format. Avoid allocating
+                // an array and joining it again on every singleton edit.
+                if (whitespaceRun.test(value)) fixed = action === 'remove' ? classTokens(value) : value.split(whitespaceRun);
+                if (!fixed || action === 'add' || fixed.length < 32) {
+                    // Earlier failures are observed here only if an origin is visited.
+                    if (ids.length) {
+                        if (state.wordLength) flush(state);
+                        state.attributeSnapshot = null;
+                        kernel.edit(state.owner, action === 'add' ? 16 : 17, ids, empty, fixed ? fixed.join(' ') : value);
+                    }
+                    return source;
+                }
+            }
+            fixed ??= action === 'remove' ? classTokens(value) : value.split(whitespaceRun);
+        }
         let fixedMembership;
         return source.each(function (i, node) {
             if (node.nodeType !== 1)
                 return;
-            const one = state.api(node), old = one.attr('class') ?? '';
-            const next = typeof value === 'function' ? action === 'toggle' ? value.call(node, i, old, force) : value.call(node, i, old) : value;
+            const one = state.api(node);
+            let next = value;
+            if (typeof value === 'function') {
+                const previous = one.attr('class') ?? '';
+                next = action === 'toggle' ? value.call(node, i, previous, force) : value.call(node, i, previous);
+                alive(state);
+                // Keep the fixed-string edit path. For other results we already
+                // know the element: resolve array getters and no-ops below,
+                // before any read that would flush writes made by the callback.
+                if (typeof next === 'function' || (action !== 'toggle' && typeof next === 'string' && next)) {
+                    classes(one, action, next, force, 1);
+                    return;
+                }
+            }
             if (action === 'remove' && !argc) {
                 one.attr('class', '');
                 return;
             }
             if (action === 'toggle' && (next === undefined || typeof next === 'boolean')) {
+                const old = one.attr('class') ?? '';
                 const data = node._state;
                 if (old)
                     data.savedClass = old;
@@ -134,6 +164,7 @@ export function createCollectionHelpers(context) {
                     requested = action === 'remove' ? classTokens(next) : next.split(whitespaceRun);
                 else return;
             }
+            const old = one.attr('class') ?? '';
             if (action === 'add') {
                 let updated = old ? ` ${old} ` : '';
                 for (const token of requested)
@@ -142,6 +173,9 @@ export function createCollectionHelpers(context) {
                 return;
             }
             const tokens = classTokens(old);
+            // Cheerio splits a nonempty whitespace-only class into one empty
+            // token. Toggling a name must preserve its position in the result.
+            if (action === 'toggle' && old && !tokens.length) tokens.push('');
             let changed = false;
             if (action === 'remove' && requested.length >= 32 && tokens.length >= 32) {
                 const membership = fixed ? fixedMembership ??= new Set(fixed) : new Set(requested);

@@ -422,7 +422,7 @@ const gd_result *gk_until(gd_document *doc, const uint32_t *ids, size_t count, u
     if (!gd_valid_ids(doc, ids, count) || !gd_valid_ids(doc, stops, stop_count)) return gd_failed();
     int duplicates = (axis & 256) != 0;
     axis &= ~256u;
-    if (axis != 6 && axis != 7 && axis != 9) {
+    if (axis != 6 && axis != 7 && axis != 9 && axis != 10) {
         gd_set_error(doc, "ERR_GROVEDOM_ARGUMENT", "Invalid until axis"); return gd_failed();
     }
     doc->selector_context = (gd_selector_context) {0};
@@ -433,9 +433,10 @@ const gd_result *gk_until(gd_document *doc, const uint32_t *ids, size_t count, u
     int ready = !doc->input.length, possible = 0;
     for (size_t i = 0; i < count; i++) {
         lxb_dom_node_t *origin = doc->nodes[ids[i]].node;
-        lxb_dom_node_t *node = axis == 9 ? origin->parent : axis == 7 ? origin->prev : origin->next;
-        for (; node; node = axis == 9 ? node->parent : axis == 7 ? node->prev : node->next) {
-            if (node->type != LXB_DOM_NODE_TYPE_ELEMENT) {
+        lxb_dom_node_t *node = axis == 10 ? origin : axis == 9 ? origin->parent : axis == 7 ? origin->prev : origin->next;
+        for (; node; node = axis >= 9 ? node->parent : axis == 7 ? node->prev : node->next) {
+            if (axis == 10 && (node->type == LXB_DOM_NODE_TYPE_DOCUMENT || node->type == LXB_DOM_NODE_TYPE_DOCUMENT_FRAGMENT)) break;
+            if (axis != 10 && node->type != LXB_DOM_NODE_TYPE_ELEMENT) {
                 if (axis == 9) break;
                 continue;
             }
@@ -463,16 +464,21 @@ const gd_result *gk_until(gd_document *doc, const uint32_t *ids, size_t count, u
                 }
                 ready = 1;
             }
+            /* closest still validates its selector on a text/comment origin,
+             * then walks to its element parent. Documents/fragments stop above. */
+            if (node->type != LXB_DOM_NODE_TYPE_ELEMENT) continue;
             int matched = 0;
             if (possible && (gd_until_match(doc, node, plan, tag, &matched) != LXB_STATUS_OK || doc->error_code)) {
                 if (!doc->error_code) gd_set_error(doc, "ERR_GROVEDOM_SELECTOR", "Until selector execution failed");
                 return gd_failed();
             }
-            if (matched) break;
+            if (axis == 10 && !matched) continue;
+            if (axis != 10 && matched) break;
             if (duplicates && id) doc->nodes[id].mark = 0;
             if (gd_collect(node, 0, doc) != LXB_STATUS_OK) {
                 gd_set_error(doc, "ERR_GROVEDOM_MEMORY", "Until traversal allocation failed"); return gd_failed();
             }
+            if (axis == 10) break;
         }
     }
     return gd_result_set(doc, GD_IDS, doc->results, doc->result_count, 0);

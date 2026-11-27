@@ -1,4 +1,5 @@
 #include "internal.h"
+#include "selector-values.h"
 
 static void gd_mutation_error(gd_document *doc, size_t operation) {
     /* snprintf pulls stdio and WASI descriptors into an otherwise compute-only
@@ -181,10 +182,22 @@ walk:
     return 1;
 }
 
+static lxb_status_t gd_classes(gd_document *, uint32_t, lxb_dom_node_t *, const lxb_char_t *, size_t);
+
 const gd_result *gk_edit(gd_document *doc, uint32_t operation, const uint32_t *ids, size_t count, const uint32_t *other, size_t other_count) {
     GD_PROFILE_SCOPE(GP_EDIT);
     if (!gd_begin(doc)) return NULL;
     if (!gd_valid_ids(doc, ids, count) || !gd_valid_ids(doc, other, other_count)) return gd_failed();
+    if (operation == GD_EDIT_ADD_CLASS || operation == GD_EDIT_REMOVE_CLASS) {
+        GD_PROFILE_SCOPE(GP_MUTATE_ATTR);
+        GD_PROFILE_ADD(GP_MUTATED_NODES, count);
+        for (size_t i = 0; i < count; i++) {
+            if (gd_classes(doc, operation, doc->nodes[ids[i]].node, doc->input.data, doc->input.length) != LXB_STATUS_OK) {
+                gd_mutation_error(doc, 0); return gd_failed();
+            }
+        }
+        return gd_result_set(doc, GD_UNDEFINED, NULL, 0, 0);
+    }
     gd_results_reset(doc);
     int collect = (operation & 256) != 0;
     operation &= ~256U;
@@ -304,6 +317,117 @@ failed:
     return gd_failed();
 }
 
+static lxb_status_t gd_set_attr(gd_document *doc, lxb_dom_node_t *node, lxb_dom_attr_t *attr,
+    const lxb_char_t *name, size_t nlen, const lxb_char_t *value, size_t length) {
+    if (attr) {
+        if (attr->value && attr->value->data && lexbor_str_size(attr->value) > length) {
+            memcpy(attr->value->data, value, length); attr->value->data[length] = 0; attr->value->length = length;
+            return LXB_STATUS_OK;
+        }
+        lexbor_str_t previous = attr->value ? *attr->value : (lexbor_str_t) {0};
+        lxb_dom_document_t *dom = node->owner_document;
+        int callback = !(lxb_dom_document_opt(dom) & LXB_DOM_DOCUMENT_OPT_WO_EVENTS)
+            && dom->attr_mutation->change != NULL && attr->owner != NULL;
+        lxb_status_t status = lxb_dom_attr_set_value(attr, value, length);
+        /* The pinned setter returns directly from its callback, bypassing
+         * old-value cleanup. Keep HTML callbacks, then release that value.
+         * Allocation failure must retain the previous owned buffer. */
+        if (previous.data && attr->value && !attr->value->data) *attr->value = previous;
+        else if (callback && previous.data) lexbor_mraw_free(dom->text, previous.data);
+        return status;
+    }
+    attr = lxb_dom_attr_interface_create(&doc->html->dom_document);
+    if (!attr) return LXB_STATUS_ERROR_MEMORY_ALLOCATION;
+    if ((doc->xml ? gd_xml_attr_name(doc, attr, name, nlen, 0) : gd_attribute_set_name(attr, name, nlen)) != LXB_STATUS_OK ||
+        lxb_dom_attr_set_value(attr, value, length) != LXB_STATUS_OK) { lxb_dom_attr_interface_destroy(attr); return LXB_STATUS_ERROR_MEMORY_ALLOCATION; }
+    gd_attribute_restore(doc, node, attr);
+    return lxb_dom_element_attr_append(lxb_dom_interface_element(node), attr);
+}
+
+static int gd_class_requested(const lxb_char_t *requested, size_t length, const lxb_char_t *token, size_t size) {
+    for (size_t start = 0; start < length;) {
+        size_t end = start;
+        while (end < length && requested[end] != ' ') end++;
+        if (end - start == size && !memcmp(requested + start, token, size)) return 1;
+        start = end + 1;
+    }
+    return 0;
+}
+
+static lxb_status_t gd_classes(gd_document *doc, uint32_t operation, lxb_dom_node_t *node,
+    const lxb_char_t *requested, size_t length) {
+    if (node->type != LXB_DOM_NODE_TYPE_ELEMENT) return LXB_STATUS_OK;
+    lxb_dom_attr_t *attr = gd_attribute(doc, node, (const lxb_char_t *) "class", 5);
+    const lxb_char_t *old = attr && attr->value ? attr->value->data : (const lxb_char_t *) "";
+    size_t old_length = attr && attr->value ? attr->value->length : 0;
+    gd_buffer *out = &doc->output;
+    out->length = 0;
+    if (operation == GD_EDIT_ADD_CLASS) {
+        if (old_length && (gd_write((const lxb_char_t *) " ", 1, out) != LXB_STATUS_OK ||
+            gd_write(old, old_length, out) != LXB_STATUS_OK || gd_write((const lxb_char_t *) " ", 1, out) != LXB_STATUS_OK)) return LXB_STATUS_ERROR_MEMORY_ALLOCATION;
+        // Cheerio addClass uses literal space boundaries in the existing value;
+        // only the requested string is split on ECMAScript whitespace. Empty
+        // leading/trailing tokens and duplicates on an initially empty class matter.
+        for (size_t start = 0;;) {
+            size_t end = start;
+            while (end < length && requested[end] != ' ') end++;
+            size_t size = end - start;
+            int present = 0;
+            if (old_length && out->length >= size + 2) {
+                for (size_t i = 0; i <= out->length - size - 2; i++) {
+                    if (out->data[i] == ' ' && out->data[i + size + 1] == ' ' &&
+                        !memcmp(out->data + i + 1, requested + start, size)) { present = 1; break; }
+                }
+            }
+            if (!present && (gd_write(requested + start, size, out) != LXB_STATUS_OK ||
+                gd_write((const lxb_char_t *) " ", 1, out) != LXB_STATUS_OK)) return LXB_STATUS_ERROR_MEMORY_ALLOCATION;
+            if (end == length) break;
+            start = end + 1;
+        }
+        size_t start = 0, end = out->length, width;
+        while (start < end && (width = gd_selector_space(out->data + start, out->data + end))) start += width;
+        while (end > start) {
+            size_t last = end - 1;
+            while (last > start && (out->data[last] & 0xc0) == 0x80) last--;
+            if (gd_selector_space(out->data + last, out->data + end) != end - last) break;
+            end = last;
+        }
+        doc->selector_summary_valid = 0;
+        return gd_set_attr(doc, node, attr, (const lxb_char_t *) "class", 5, out->data + start, end - start);
+    }
+    /* Cheerio's trim().split(/\s+/) gives one empty token for a nonempty
+     * all-whitespace string, and none for an empty/missing class. */
+    if (!length) {
+        if (!old_length) return LXB_STATUS_OK;
+        for (size_t i = 0; i < old_length;) {
+            size_t width = gd_selector_space(old + i, old + old_length);
+            if (!width) return LXB_STATUS_OK;
+            i += width;
+        }
+        doc->selector_summary_valid = 0;
+        return gd_set_attr(doc, node, attr, (const lxb_char_t *) "class", 5, (const lxb_char_t *) "", 0);
+    }
+    int single = memchr(requested, ' ', length) == NULL, changed = 0;
+    for (size_t start = 0; start < old_length;) {
+        size_t width;
+        while (start < old_length && (width = gd_selector_space(old + start, old + old_length))) start += width;
+        size_t end = start;
+        while (end < old_length && !gd_selector_space(old + end, old + old_length)) end++;
+        if (end == start) break;
+        if (single ? end - start == length && !memcmp(requested, old + start, length)
+                   : gd_class_requested(requested, length, old + start, end - start)) changed = 1;
+        else {
+            if (out->length && gd_write((const lxb_char_t *) " ", 1, out) != LXB_STATUS_OK) return LXB_STATUS_ERROR_MEMORY_ALLOCATION;
+            if (gd_write(old + start, end - start, out) != LXB_STATUS_OK) return LXB_STATUS_ERROR_MEMORY_ALLOCATION;
+        }
+        start = end;
+    }
+    if (!changed) return LXB_STATUS_OK;
+    doc->selector_summary_valid = 0;
+    return gd_set_attr(doc, node, attr, (const lxb_char_t *) "class", 5,
+        out->length ? out->data : (const lxb_char_t *) "", out->length);
+}
+
 static lxb_status_t gd_mutate(gd_document *doc, uint32_t operation, lxb_dom_node_t *node,
                              const lxb_char_t *a, size_t alen, const lxb_char_t *b, size_t blen) {
     if (operation == REMOVE_NODE) { lxb_dom_node_remove(node); return LXB_STATUS_OK; }
@@ -319,28 +443,7 @@ static lxb_status_t gd_mutate(gd_document *doc, uint32_t operation, lxb_dom_node
         if (operation == REMOVE_ATTR) {
             return attr ? gd_attribute_remove(doc, node, attr) : LXB_STATUS_OK;
         }
-        if (attr) {
-            if (attr->value && attr->value->data && lexbor_str_size(attr->value) > blen) {
-                memcpy(attr->value->data, b, blen); attr->value->data[blen] = 0; attr->value->length = blen;
-                return LXB_STATUS_OK;
-            }
-            lexbor_str_t previous = attr->value ? *attr->value : (lexbor_str_t) {0};
-            lxb_dom_document_t *dom = node->owner_document;
-            int callback = !(lxb_dom_document_opt(dom) & LXB_DOM_DOCUMENT_OPT_WO_EVENTS)
-                && dom->attr_mutation->change != NULL && attr->owner != NULL;
-            lxb_status_t status = lxb_dom_attr_set_value(attr, b, blen);
-            /* The pinned setter returns directly from its callback, bypassing
-             * old-value cleanup. Keep HTML callbacks, then release that value.
-             * Allocation failure must retain the previous owned buffer. */
-            if (previous.data && attr->value && !attr->value->data) *attr->value = previous;
-            else if (callback && previous.data) lexbor_mraw_free(dom->text, previous.data);
-            return status;
-        }
-        attr = lxb_dom_attr_interface_create(&doc->html->dom_document);
-        if (!attr) return LXB_STATUS_ERROR_MEMORY_ALLOCATION;
-        if ((doc->xml ? gd_xml_attr_name(doc, attr, a, alen, 0) : gd_attribute_set_name(attr, a, alen)) != LXB_STATUS_OK || lxb_dom_attr_set_value(attr, b, blen) != LXB_STATUS_OK) { lxb_dom_attr_interface_destroy(attr); return LXB_STATUS_ERROR_MEMORY_ALLOCATION; }
-        gd_attribute_restore(doc, node, attr);
-        return lxb_dom_element_attr_append(lxb_dom_interface_element(node), attr);
+        return gd_set_attr(doc, node, attr, a, alen, b, blen);
     }
     if (operation == SET_TEXT) {
         lxb_dom_node_t *old = node->first_child;

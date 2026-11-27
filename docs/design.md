@@ -37,6 +37,11 @@ Proxy for `load()` or the plain Selection for `loadFast()`. DOM algorithms are
 maintained once; there are no generated copies, subclasses or delegate methods.
 Both modes may be used in one process, and nested `$.load()` retains its mode.
 
+A nonempty fast `eq()` selection captures one node ID. A named attribute
+getter reads that ID directly; collection operations materialize the list on
+demand. Membership edits replace the list, and the original selection stays
+available through `end()`. See the [saved-link comparison](history/fast-selection.md).
+
 Internal operations use IDs and records rather than numeric selection indexing.
 Array-first `merge()` reads selection members through `.get()` as each destination
 write occurs, retaining mutation and disposal observations from setters. Generic
@@ -129,6 +134,23 @@ matching JS. There is no protocol version negotiation or plugin framework.
 - Static `until` traversals test stop conditions in the kernel without exposing
   stop-node handles. Callback traversals follow live relations after tree edits;
   returned selections still retain snapshot membership and identity.
+- String `closest` uses the same static traversal transport, matching each
+  origin and then its ancestors without registering rejected ancestor IDs.
+  If every origin equals the exclusive context, it returns before reading
+  the DOM or flushing pending writes.
+  Positional/relative selectors and callbacks retain their facade paths.
+- Fixed-string class additions and small removals use one synchronous edit per
+  nonempty selection. It flushes earlier writes before reading the class and
+  visits duplicate IDs in order. Ordinary buffered writes keep their own
+  dispatcher. Callbacks run in JavaScript and their return values apply to the
+  live class, including edits made inside the callback. A callback returning
+  an empty string or an array with no tokens does not trigger a DOM read;
+  tokens from array getters are resolved before reading the class. Arrays,
+  strings with surrogate code units, whole-class toggles and large removals
+  retain their JavaScript handling.
+- Existing selector guards can reject a child-selector branch using a necessary
+  atom on its immediate parent. The ordinary matcher still validates survivors;
+  cached missing tag/attribute IDs are resolved again after mutations.
 - Live attribute enumeration retains one internal map per document. Writes clear
   it before observation, and disposal releases it. Missing keys use ordinary
   attribute lookup; returned attribute snapshots remain independent.

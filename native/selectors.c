@@ -9,12 +9,12 @@ typedef lxb_css_selector_list_t selector_list;
 typedef lxb_dom_node_t node;
 
 /* Tag and attribute IDs share Lexbor's pointer-sized identifier representation. */
-struct gd_selector_guard { selector *atom; lxb_tag_id_t tag; int possible; };
+struct gd_selector_guard { selector *atom, *parent; lxb_tag_id_t tag, parent_tag; int possible; };
 static lxb_status_t found(node *, lxb_css_selector_specificity_t, void *);
 
-static selector *guard_atom(selector_list *list) {
+static selector *guard_atom(selector *last) {
     selector *best = NULL, *attribute = NULL;
-    for (selector *s = list->last; s; s = s->prev) {
+    for (selector *s = last; s; s = s->prev) {
         if (s->type == LXB_CSS_SELECTOR_TYPE_ID) return s;
         if (s->type == LXB_CSS_SELECTOR_TYPE_ATTRIBUTE && !s->ns.length) attribute = s;
         if (s->type == LXB_CSS_SELECTOR_TYPE_CLASS) best = s;
@@ -27,7 +27,7 @@ static selector *guard_atom(selector_list *list) {
 gd_selector_guard *gd_selector_guard_create(gd_document *doc, selector_list *list) {
     size_t count = 0;
     for (selector_list *group = list; group; group = group->next) {
-        selector *candidate = guard_atom(group);
+        selector *candidate = guard_atom(group->last);
         if (!candidate || (candidate->type == LXB_CSS_SELECTOR_TYPE_ATTRIBUTE && !doc->templates)) return NULL;
         count++;
     }
@@ -38,7 +38,16 @@ gd_selector_guard *gd_selector_guard_create(gd_document *doc, selector_list *lis
     gd_selector_guard *guards = lexbor_mraw_alloc(doc->css->memory->mraw, (count + 1) * sizeof(*guards));
     if (!guards) { gd_set_error(doc, "ERR_GROVEDOM_MEMORY", "Selector guard allocation failed"); return NULL; }
     size_t i = 0;
-    for (selector_list *group = list; group; group = group->next) guards[i++] = (gd_selector_guard) { guard_atom(group), 0, 1 };
+    for (selector_list *group = list; group; group = group->next) {
+        selector *first = group->last;
+        while (first->prev && first->combinator == LXB_CSS_SELECTOR_COMBINATOR_CLOSE) first = first->prev;
+        /* A direct child has exactly one possible parent. Reject on a necessary
+         * parent atom before restarting the general evaluator for each candidate.
+         * Descendant/sibling relations and nested predicates keep that evaluator. */
+        selector *parent = first->prev && first->combinator == LXB_CSS_SELECTOR_COMBINATOR_CHILD
+            ? guard_atom(first->prev) : NULL;
+        guards[i++] = (gd_selector_guard) { .atom = guard_atom(group->last), .parent = parent, .possible = 1 };
+    }
     guards[i] = (gd_selector_guard) {0};
     return guards;
 }
@@ -114,6 +123,14 @@ int gd_selector_guard_prepare(gd_document *doc, int document_scope) {
             const lxb_dom_attr_data_t *data = lxb_dom_attr_data_by_local_name(doc->html->dom_document.attrs, g->atom->name.data, g->atom->name.length);
             if (data) g->tag = data->attr_id;
         }
+        if (g->parent && !g->parent_tag) {
+            if (g->parent->type == LXB_CSS_SELECTOR_TYPE_ELEMENT)
+                g->parent_tag = lxb_tag_id_by_name(doc->html->dom_document.tags, g->parent->name.data, g->parent->name.length);
+            else if (g->parent->type == LXB_CSS_SELECTOR_TYPE_ATTRIBUTE) {
+                const lxb_dom_attr_data_t *data = lxb_dom_attr_data_by_local_name(doc->html->dom_document.attrs, g->parent->name.data, g->parent->name.length);
+                if (data) g->parent_tag = data->attr_id;
+            }
+        }
         if (g->tag || (g->atom->type != LXB_CSS_SELECTOR_TYPE_ELEMENT && g->atom->type != LXB_CSS_SELECTOR_TYPE_ATTRIBUTE)) possible = 1;
         else g->possible = 0;
     }
@@ -147,12 +164,11 @@ lxb_tag_id_t gd_selector_simple_tag(gd_document *doc) {
     return g->tag;
 }
 
-static int guard_candidate(gd_document *doc, gd_selector_guard *g, node *n, lxb_dom_element_t *element) {
-    selector *s = g->atom;
+static int guard_candidate(gd_document *doc, selector *s, lxb_tag_id_t tag, node *n, lxb_dom_element_t *element) {
     if (s->type == LXB_CSS_SELECTOR_TYPE_ELEMENT) {
-        return g->tag && n->local_name == g->tag && gd_selector_tag_case(doc, n);
+        return tag && n->local_name == tag && gd_selector_tag_case(doc, n);
     }
-    if (s->type == LXB_CSS_SELECTOR_TYPE_ATTRIBUTE) return g->tag && lxb_dom_element_attr_by_id(element, g->tag) != NULL;
+    if (s->type == LXB_CSS_SELECTOR_TYPE_ATTRIBUTE) return tag && lxb_dom_element_attr_by_id(element, tag) != NULL;
     lxb_dom_attr_t *attr = s->type == LXB_CSS_SELECTOR_TYPE_ID ? element->attr_id : element->attr_class;
     if (!attr || !attr->value || attr->value->length < s->name.length) return 0;
     lexbor_str_t *value = attr->value;
@@ -167,7 +183,9 @@ int gd_selector_guard_match(gd_document *doc, node *n) {
     lxb_dom_element_t *element = lxb_dom_interface_element(n);
     for (size_t i = 0; i < doc->selector_guard_active; i++) {
         gd_selector_guard *g = doc->selector_guard + i;
-        if (!guard_candidate(doc, g, n, element)) continue;
+        if (!guard_candidate(doc, g->atom, g->tag, n, element)) continue;
+        if (g->parent && (!n->parent || n->parent->type != LXB_DOM_NODE_TYPE_ELEMENT ||
+            !guard_candidate(doc, g->parent, g->parent_tag, n->parent, lxb_dom_interface_element(n->parent)))) continue;
         GD_PROFILE_ADD(GP_GUARD_CANDIDATES, 1);
         if (g->atom->list->first == g->atom->list->last &&
             (g->atom->type != LXB_CSS_SELECTOR_TYPE_ATTRIBUTE || !g->atom->u.attribute.value.data)) return 1;

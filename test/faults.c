@@ -103,6 +103,38 @@ static uint32_t selected_id(gd_document *doc, const char *selector) {
     return *(const uint32_t *) result->data;
 }
 
+static void class_edit_growth(uint32_t operation) {
+    char source[768], long_token[513];
+    memset(long_token, 'x', sizeof(long_token) - 1);
+    long_token[sizeof(long_token) - 1] = 0;
+    snprintf(source, sizeof(source), "<i class='one'></i><b class='one %s'></b>", long_token);
+    gd_document *doc = gk_new();
+    assert(doc);
+    input(doc, source);
+    assert(gk_parse(doc, 1, 0));
+    uint32_t ids[] = {selected_id(doc, "i"), selected_id(doc, "b")};
+    const char *request = operation == GD_EDIT_ADD_CLASS ? "new" : "one";
+    const char *first = operation == GD_EDIT_ADD_CLASS ? "one new" : "";
+    /* Adding needs one small scratch allocation; removing "one" needs none.
+     * Fail the second edit's growth and check both nodes independently. */
+    input(doc, request);
+    gd_test_fail_after(operation == GD_EDIT_ADD_CLASS ? 1 : 0);
+    assert(!gk_edit(doc, operation, ids, 2, NULL, 0));
+    assert(!strcmp(gk_error_code(doc), "ERR_GROVEDOM_MUTATION"));
+    gd_test_fail_after(-1);
+    input(doc, "class");
+    const gd_result *value = gk_read(doc, READ_ATTR, ids, 1);
+    assert(value && value->length == strlen(first) && !memcmp(value->data, first, value->length));
+    value = gk_read(doc, READ_ATTR, ids + 1, 1);
+    assert(value && value->length == 4 + strlen(long_token) && !memcmp(value->data, "one ", 4));
+    assert(!memcmp((const char *) value->data + 4, long_token, strlen(long_token)));
+    input(doc, request);
+    assert(gk_edit(doc, operation, ids + 1, 1, NULL, 0));
+    gk_delete(doc);
+    const size_t *stats = gk_stats();
+    assert(!stats[0] && !stats[1] && !stats[4]);
+}
+
 static void query_mark_wrap(void) {
     for (int xml = 0; xml < 2; xml++) {
         gd_document *doc = gk_new();
@@ -490,6 +522,8 @@ int main(void) {
     sweep_attribute_json(1);
     for (int xml = 0; xml < 2; xml++) for (int query = 0; query < 2; query++) sweep_growth(xml, query);
     sweep_attribute_output();
+    class_edit_growth(GD_EDIT_ADD_CLASS);
+    class_edit_growth(GD_EDIT_REMOVE_CLASS);
     const uint32_t root = 1;
     for (int operation = 0; operation < 4; operation++) {
         gd_document *doc = gk_new();

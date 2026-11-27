@@ -239,7 +239,7 @@ static napi_value gd_edit(napi_env env, napi_callback_info info) {
     if (!gd_typed(env, args[2], napi_uint32_array, (void **) &ids, &count) ||
         !gd_typed(env, args[3], napi_uint32_array, (void **) &other, &other_count)) return gd_finish(env, doc, NULL);
     uint32_t kind = operation & ~256u;
-    if (kind == 1 || (kind >= 8 && kind <= 12)) {
+    if (kind == 1 || (kind >= 8 && kind <= 12) || kind == GD_EDIT_ADD_CLASS || kind == GD_EDIT_REMOVE_CLASS) {
         if (!gd_string(env, doc, args[4])) return gd_finish(env, doc, NULL);
     } else {
         napi_valuetype type;

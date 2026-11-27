@@ -293,7 +293,18 @@ export function createWasmKernel(module, { heap = 'pool', poolSize = 8, poolMaxB
             // Existing-node edits and sorting do not consume the input buffer.
             // Text edits still reset it, including when their new text is empty.
             const kind = operation & ~256;
-            if (kind === 1 || (kind >= 8 && kind <= 12))
+            if (kind === 16 || kind === 17) {
+                input(state, text);
+                if (operation === kind && !other.length) {
+                    // Class edits have one ID list and no return value.
+                    const pointer = transfer(state, nodes.byteLength);
+                    views(state);
+                    if (nodes.length === 1) state.words[pointer >>> 2] = nodes[0];
+                    else state.words.set(nodes, pointer >>> 2);
+                    check(state, state.runtime.gk_edit(state.pointer, operation, pointer, nodes.length, 0, 0));
+                    return;
+                }
+            } else if (kind === 1 || (kind >= 8 && kind <= 12))
                 input(state, text);
             else if (typeof text !== 'string')
                 fail('ERR_GROVEDOM_ARGUMENT', 'Expected a UTF-8 encodable string');
