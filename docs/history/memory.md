@@ -192,7 +192,7 @@ Repeat for `global` and `document`. `GROVEDOM_MEMORY_ENTRY` selects an isolated 
 
 ## Backend guidance
 
-Pooled Wasm is the current primary optimization target; native remains a required comparison rather than an assumed winner. The performance panel and its limits are recorded in [benchmarks](benchmarks.md). Retain explicit disposal at the complete transform/serialization boundary, including errors. Independent caller-managed workers each own their documents; this work introduces no threads.
+Pooled Wasm is the current primary optimization target; native remains a required comparison rather than an assumed winner. The performance panel and its limits are recorded in [benchmarks](https://github.com/website-local/grovedom/blob/1209e924d3a161abd9797678c92f4ac57e59dc13/docs/history/benchmarks.md). Retain explicit disposal at the complete transform/serialization boundary, including errors. Independent caller-managed workers each own their documents; this work introduces no threads.
 
 For a portable Wasm deployment, a bounded pool offers capacity reuse while allowing idle memory to be discarded. Shared Wasm has lower aggregate capacity in this mixed workload but retains its high-water mark. Fresh heaps provide simple isolation and drop library ownership promptly, with repeated instantiation costs and GC-dependent physical reclamation. Keep all three as measured experiments for now; this pass changes the idle-slot default but does not select a shipping backend or change initial-memory/stack sizes.
 

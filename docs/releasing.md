@@ -8,8 +8,7 @@ Pushes and pull requests verify code. Publication requires manual **Release**
 dispatch; a version bump alone publishes nothing.
 
 The [0.1.4 notes](../CHANGELOG.md#014) include namespace lifetime, selection reuse
-and the Node decoding correction. The user reported development and release CI
-passing in the corrected `aaf989b` release context, followed by npm publication
+and the Node decoding correction. Development and release CI were reported passing in the corrected `aaf989b` release context, followed by npm publication
 on 2026-11-15. GitHub release and Pages completion were not separately reported.
 Keep 0.1.4 experimental: current-package consumer, complete DOM performance,
 sustained memory and broader browser/archive qualification remain [open](roadmap.md).
@@ -22,8 +21,10 @@ package assembly, five OS/Node groups, a diagnostic benchmark and the final gate
 - Fingerprint-verified Lexbor and SHA-256-verified WASI SDK 25 libraries. Hosted
   Wasm uses Ubuntu 24.04/Clang 19; native uses Ubuntu 22.04/Clang 15. Local scripts
   use existing tools and install no compilers.
-- Full Linux tests on Node 22.0.0 and maintained Node 22/24, all Wasm heaps,
-  plus pooled Wasm on Windows/macOS with Node 24. Each runtime gets a fresh process.
+- Linux: pooled Wasm and native suites on Node 22.0.0, 22 and 24. The Node 22
+  job also runs global and document heaps. Windows and macOS run pooled Wasm
+  on Node 24. See the [workflow matrix](../.github/workflows/verify.yml) and
+  [per-group test plan](../scripts/ci/test-plan.mjs).
 - Native ASan/UBSan, leaks, owned-buffer failures, 200 seeded cases per backend,
   64 sanitized cases, standalone declarations and portable browser graph checks.
 - Packages packed once and installed offline into empty consumers. Installed

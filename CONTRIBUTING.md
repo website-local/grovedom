@@ -1,6 +1,9 @@
 # Contributing
 
-GroveDOM has an initial native prototype. Start with the [design](docs/design.md), [benchmark contract](docs/benchmarks.md), [prototype build/test guide](docs/prototype.md), and [roadmap](docs/roadmap.md). Use existing toolchains and configure disk-backed temporary, dependency-cache, and build directories before running commands.
+The primary package uses Wasm; a separate Linux Node-API package shares its
+facade and C kernel. Start with the [build and test guide](docs/prototype.md),
+[architecture](docs/design.md) and [roadmap](docs/roadmap.md). Use the
+[benchmark protocol](docs/benchmarks.md#short-checks) for performance changes.
 
 ## Public repository content
 

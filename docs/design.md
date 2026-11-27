@@ -47,9 +47,8 @@ Array-first `merge()` reads selection members through `.get()` as each destinati
 write occurs, retaining mutation and disposal observations from setters. Generic
 mapped value collections keep their own numeric indexing. Shared declaration
 method lists preserve mode-specific chains without duplicating the API surface.
-The [comparison](history/mode-initialization.md) explains the choice and its
-performance limits; [compatibility](compatibility.md#selection-modes) defines the
-public behavior and foreign-context rules.
+See [compatibility](compatibility.md#selection-modes) for foreign-context rules
+and the [saved-page comparisons](history/fast-selection.md) for performance limits.
 
 ## Internal JavaScript state
 
@@ -61,7 +60,9 @@ included in the public declarations. Applications must not mutate them.
 
 Do not add private fields, WeakMap records or accessor methods merely to hide
 state. Any exception needs a visible, measured performance improvement on the
-relevant workload. The shipped JavaScript has no private fields or WeakMaps.
+relevant workload. The fast `eq()` record uses an `ids` accessor to materialize
+its list on demand; its private `#list` field is independent of host prototype
+properties. The shipped runtime does not use WeakMaps.
 Developer timing instrumentation separately tracks caller-owned functions and
 prototypes weakly, without modifying or retaining those external objects.
 
@@ -120,8 +121,9 @@ matching JS. There is no protocol version negotiation or plugin framework.
   that parsed the input. Caller-managed workers own independent documents and
   exchange markup or extracted values. GroveDOM creates no threads or
   shared-document API; cloning or posting handles to another worker is unsupported.
-- Kernel calls never invoke user JS. Shared transfer scratch is borrowed only
-  during a synchronous call. Returned strings and arrays own their data.
+- Release kernel calls do not invoke application callbacks. Shared transfer
+  scratch is borrowed only during a synchronous call. Returned strings and
+  arrays own their data.
 - Disposal discards pending commands and invalidates retained handles. GC cleanup
   is a fallback, not a promptness guarantee.
 - Loading snapshots options and finishes JavaScript construction before creating
@@ -143,8 +145,8 @@ matching JS. There is no protocol version negotiation or plugin framework.
   nonempty selection. It flushes earlier writes before reading the class and
   visits duplicate IDs in order. Ordinary buffered writes keep their own
   dispatcher. Callbacks run in JavaScript and their return values apply to the
-  live class, including edits made inside the callback. A callback returning
-  an empty string or an array with no tokens does not trigger a DOM read;
+  live class, including edits made inside the callback. Returning an empty
+  string or an array with no tokens does not trigger a second DOM read;
   tokens from array getters are resolved before reading the class. Arrays,
   strings with surrogate code units, whole-class toggles and large removals
   retain their JavaScript handling.
@@ -159,5 +161,5 @@ matching JS. There is no protocol version negotiation or plugin framework.
 - Wasm instances use non-shared memory. Growth detaches old views; bindings refresh
   them before access. Pooled instances are reused only after document cleanup.
 
-See [compatibility](compatibility.md), [memory](memory.md) and the
-[historical design rationale](history/design.md) for scope and tradeoffs.
+See [compatibility](compatibility.md) for observable behavior and [memory](memory.md)
+for what remains allocated after mutation and disposal.

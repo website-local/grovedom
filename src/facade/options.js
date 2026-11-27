@@ -14,6 +14,8 @@ export function snapshotXMLOptions(value) {
     return snapshot;
 }
 export function xmlFlags(value = {}) {
+    // XML always recognizes CDATA and self-closing syntax and quotes empty
+    // attribute values. Their compatibility options do not need kernel flags.
     let flags = 1;
     for (const key of Object.keys(value)) {
         if (!xmlOptionNames.includes(key))

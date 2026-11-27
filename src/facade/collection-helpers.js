@@ -114,7 +114,8 @@ export function createCollectionHelpers(context) {
                 // an array and joining it again on every singleton edit.
                 if (whitespaceRun.test(value)) fixed = action === 'remove' ? classTokens(value) : value.split(whitespaceRun);
                 if (!fixed || action === 'add' || fixed.length < 32) {
-                    // Earlier failures are observed here only if an origin is visited.
+                    // A class edit reads the old class. Surface an earlier buffered
+                    // failure at this call, but only if there is a node to visit.
                     if (ids.length) {
                         if (state.wordLength) flush(state);
                         state.attributeSnapshot = null;

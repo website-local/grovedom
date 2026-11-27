@@ -6,6 +6,8 @@ export const nodePlatform = {
     decode: (bytes, offset, length) => bytes.toString('utf8', offset, offset + length),
 };
 export function decodeInput(value) {
+    // Buffers use their own decoder (including overrides). For other byte views,
+    // decode only the selected range before load() reads any parser options.
     if (Buffer.isBuffer(value))
         return value.toString('utf8');
     return value instanceof Uint8Array ? Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('utf8') : value;

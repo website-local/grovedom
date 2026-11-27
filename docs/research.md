@@ -34,7 +34,7 @@ TextEncoder/TextDecoder path. Node retains Buffer decoding for performance.
 Browser support remains best-effort. Reported Firefox 150/Chromium 140
 [correctness-page runs](testing.md#reported-browser-runs) pass the selected suite;
 WebKit and broader browser API coverage remain unqualified. Portable module
-checks and [demo measurements](benchmarks.md#011-release-measurements) provide
+checks and [demo measurements](history/release-benchmarks.md#011-release-measurements) provide
 separate evidence.
 
 ## Tooling and scope

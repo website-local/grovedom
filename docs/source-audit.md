@@ -19,7 +19,7 @@ paths and public references; the [dependency guide](research.md) explains the pi
 | Boundary | Required behavior | Checks |
 |---|---|---|
 | Creation and initialization | Reserve initialization before user code; finish load-option reads before owner allocation; permit retry after failure | [Initialization](../test/initialization.test.mjs), [load options](../test/load-options.test.mjs) |
-| Byte inputs | Preserve ordinary Node decoding, custom Buffer decoders and conversion observations | [Decoder regressions](../test/node-decoding.test.mjs), [byte inputs](../test/byte-input.test.mjs) |
+| Byte inputs | Decode the supplied byte range before reading load options. The Node/Wasm entry also honors a Buffer's own decoder. | [Decoder regressions](../test/node-decoding.test.mjs), [byte inputs](../test/byte-input.test.mjs) |
 | Ownership | Reject foreign handles before interpreting IDs; workers own independent documents | [Node inputs](../test/node-inputs.test.mjs), [workers](../test/workers.test.mjs) |
 | Mutations and callbacks | Apply preceding effects once; preserve callback order, coercion observations and reciprocal links | [Mutation contract](../test/review-contract.mjs), [observations](../test/observation.test.mjs) |
 | Selections and raw nodes | Snapshot membership, stable identity and valid detached nodes until disposal | [Read regressions](../test/read-optimization.test.mjs), [lifecycles](../test/expanded-lifecycle.test.mjs) |
@@ -27,7 +27,7 @@ paths and public references; the [dependency guide](research.md) explains the pi
 | Resource release | Free namespace histories with destroyed unobserved subtrees; discard pending work and clear owners/caches on disposal; recover from owned-buffer failures | [Namespace lifetime](../test/namespace-history.test.mjs), [fault injection](../test/faults.c), [memory budgets](../bench/memory-stress.mjs) |
 | Parser and selector limits | Bound recursive selector parsing and compatibility matching; preserve template/fragment context | [Selector safety](../test/selector-safety.test.mjs), [template roots](../test/template-query-roots.test.mjs) |
 
-Kernel calls do not invoke user JavaScript. Shared transfer scratch is borrowed
+Release kernel calls do not invoke application callbacks. Shared transfer scratch is borrowed
 only during synchronous calls; pending queues and results remain document-owned.
 Native allocator ownership and counters are thread-local. See
 [architecture](design.md#invariants) and [memory](memory.md) for these rules and

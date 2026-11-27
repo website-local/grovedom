@@ -3,14 +3,15 @@
 The default reserves **32 KiB of linear-memory stack** inside the 1 MiB initial
 memory. This does not bound the separate JavaScript/Wasm engine machine stack.
 
-The current selector-hardening check ran **88 sentinel trials across 110 compiled
+The selector-hardening audit ran **88 sentinel trials across 110 compiled
 stack-pointer write sites**. The maximum observed pointer depth was **17,168
 bytes**, and the maximum written watermark was **16,752 bytes**, both in
 compatibility-matcher limit cases. Every stack pointer was restored. The trials
 include accepted 512-level selectors and safe rejection/recovery for malformed
 selectors with 128,000 nested functions; saved-page inputs were not included.
 These are observed workloads, not a worst-case bound or an engine-stack measure.
-The attribute/callback follow-up reproduced these counts and maxima.
+A subsequent attribute/callback check reproduced the maxima. These are historical
+measurements; the current 0.1.5 build has not been remeasured here.
 
 Earlier source/disassembly and refactor checks observed 6,256 pointer bytes and
 6,200 written bytes, including 96 sentinel runs across 122 compiled write sites.
@@ -19,7 +20,7 @@ artifact.
 
 Compatibility matching has depth guards; XML/tree walkers are iterative. Some
 upstream selector-AST cleanup still recurses on the engine stack. A shared-kernel
-lexical guard now rejects CSS block/function nesting above 512 before parsing,
+lexical guard rejects CSS block/function nesting above 512 before parsing,
 including malformed input. It ignores strings, comments and escaped delimiters;
 the existing 64-level compatibility matcher guard remains separate.
 

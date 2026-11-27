@@ -2,7 +2,10 @@
 
 Dependency research reviewed in October 2026. These observations describe the cited revisions, not a guarantee about future releases. No complete GroveDOM performance result has been established.
 
-An initial [native prototype](prototype.md) now builds the reviewed Lexbor revision, checks its source fingerprint, and exercises a partial facade with authored differential and lifecycle tests. This is implementation evidence for a candidate, not a kernel/binding selection or the full performance gate. Direct Wasm with shared/fresh/pooled instances is now measured diagnostically; Rust and the production decision remain open.
+The initial [native prototype](https://github.com/website-local/grovedom/blob/1209e924d3a161abd9797678c92f4ac57e59dc13/docs/history/prototype.md)
+built the reviewed Lexbor revision, checked its source fingerprint and exercised
+a partial facade. At that point the backend choice was still open. For the
+subsequent Wasm and native package decisions, see the [current dependency guide](../research.md).
 
 ## Decisions and remaining choices
 
@@ -137,7 +140,7 @@ Run small compile/load checks on supported Node lines and target platforms befor
 
 ## Wasm memory comparison
 
-The [design](design.md#wasm-shared-fresh-and-pooled-instances) compares one instance/global allocator containing document-local arenas, a fresh instance/memory per document, and a bounded pool of reusable instances. All reuse a compiled module; none uses threads or shared mutable memory between instances. The [prototype measurements](benchmarks.md#wasm-heap-and-profile-diagnostics) cover these policies diagnostically.
+The [design](https://github.com/website-local/grovedom/blob/1209e924d3a161abd9797678c92f4ac57e59dc13/docs/history/design.md#wasm-shared-fresh-and-pooled-instances) compares one instance/global allocator containing document-local arenas, a fresh instance/memory per document, and a bounded pool of reusable instances. All reuse a compiled module; none uses threads or shared mutable memory between instances. The [prototype measurements](https://github.com/website-local/grovedom/blob/1209e924d3a161abd9797678c92f4ac57e59dc13/docs/history/benchmarks.md#wasm-heap-and-profile-diagnostics) cover these policies diagnostically.
 
 WebAssembly linear memory grows in pages and has no shrink operation. Returning blocks to a global allocator enables reuse without reducing its linear-memory size. Dropping a per-document instance can make its backing memory reclaimable only after all references disappear; host GC controls actual reclamation. Reusing a compiled module avoids repeated compilation, not per-instance memory, initialization, or static/stack costs. External JS views can retain an otherwise disposed instance's memory. These lifecycle costs belong in the full workload comparison, not only a startup footnote.
 
@@ -149,7 +152,7 @@ The Wasm binding uses the standard [non-shared memory growth detachment behavior
 
 ## Disposal and Node.js support decision
 
-The lifecycle contract is **explicit disposal with a GC fallback, on Node >=22.0.0**. `website-scrap-engine` owns disposal in `finally`; generic callers also get abandoned-owner cleanup. See the [lifetime design](design.md#disposal-decision-explicit-ownership-with-a-gc-fallback) for ownership and release-once rules.
+The lifecycle contract is **explicit disposal with a GC fallback, on Node >=22.0.0**. `website-scrap-engine` owns disposal in `finally`; generic callers also get abandoned-owner cleanup. See the [lifetime design](https://github.com/website-local/grovedom/blob/1209e924d3a161abd9797678c92f4ac57e59dc13/docs/history/design.md#disposal-decision-explicit-ownership-with-a-gc-fallback) for ownership and release-once rules.
 
 Use `napi_wrap` for a native document-owner finalizer. Use `FinalizationRegistry` for abandoned individual documents inside a global Wasm heap. An isolated per-document Wasm instance with no outside resources can rely on ordinary host GC when its ownership graph becomes unreachable, avoiding a redundant finalization registry. A retained selection must retain the owner in every backend; a registry's held value must not retain that owner.
 
@@ -178,11 +181,11 @@ The compatibility review uses Cheerio 1.2.0 and domhandler 5.0.3 declarations: C
 - Node inputs and outputs use domhandler's `AnyNode`/`Element` contracts, including mutable parents/siblings/children, names, attribute maps, and node methods. Reusing these types requires compatible wrappers or an explicit narrower surface.
 - `CheerioOptions` includes parse5 and selector extension points; blindly aliasing it would promise unsupported parser-specific behavior.
 
-The prototype uses public type-only imports/re-exports and local declarations for its narrower handles and supported methods. Representative declaration fixtures and 87 audited consumer TypeScript source files now compile. The isolated engine/MDN replay also passes; complete engine lifecycle integration and unaudited plugin surfaces remain outside that evidence. See [integration](integration.md).
+The prototype uses public type-only imports/re-exports and local declarations for its narrower handles and supported methods. Representative declaration fixtures and 87 audited consumer TypeScript source files now compile. The isolated engine/MDN replay also passes; complete engine lifecycle integration and unaudited plugin surfaces remain outside that evidence. See [integration](https://github.com/website-local/grovedom/blob/1209e924d3a161abd9797678c92f4ac57e59dc13/docs/history/integration.md).
 
 ## XML and template implementation findings
 
-The current XML path is GroveDOM-owned iterative tokenization into the pinned Lexbor document arenas, shared by native and Wasm. It is compiled as `native/xml.c` with a private `xml.h`; allocator/buffer helpers shared with `kernel.c` remain hidden implementation symbols. This avoids adding another parser dependency or syscall-bearing runtime. It is a practical Cheerio-compatible DOM contract, not a validating XML implementation; see [the supported behavior](compatibility.md#xml-svg-and-sitemaps).
+The current XML path is GroveDOM-owned iterative tokenization into the pinned Lexbor document arenas, shared by native and Wasm. It is compiled as `native/xml.c` with a private `xml.h`; allocator/buffer helpers shared with `kernel.c` remain hidden implementation symbols. This avoids adding another parser dependency or syscall-bearing runtime. It is a practical Cheerio-compatible DOM contract, not a validating XML implementation; see [the supported behavior](https://github.com/website-local/grovedom/blob/1209e924d3a161abd9797678c92f4ac57e59dc13/docs/history/compatibility.md#xml-svg-and-sitemaps).
 
 Several details in the pinned Lexbor source require explicit handling without patching the dependency:
 
@@ -199,7 +202,7 @@ Parser, serializer and subtree cleanup walks are iterative. The XML additions pr
 
 ## Consumer replay and selector findings
 
-The engine/MDN audit after `d29bb5f` found nested document loads but no required cross-document node transfer. The isolated adapter owns these loads through serialization and disposes in `finally`; original consumer repositories remain untouched. See [integration](integration.md) for frozen revisions, replay boundaries and reproduction.
+The engine/MDN audit after `d29bb5f` found nested document loads but no required cross-document node transfer. The isolated adapter owns these loads through serialization and disposes in `finally`; original consumer repositories remain untouched. See [integration](https://github.com/website-local/grovedom/blob/1209e924d3a161abd9797678c92f4ac57e59dc13/docs/history/integration.md) for frozen revisions, replay boundaries and reproduction.
 
 Lexbor's `:lexbor-contains` examines direct text children; simply renaming Cheerio's `:contains` would miss text spanning descendants. Its `:empty` counts a fragment child, and forward `:has` traversal skips fragment subtrees. GroveDOM keeps an owned compatibility evaluator in standard C/header files, reusing parsed/cached selector ASTs and Lexbor's ordinary atom matcher. Text matching uses one reusable document buffer, including Cheerio's `br` newline and template-fragment behavior. Selector recursion is capped at 64; tree walks are iterative. This adds no Lexbor patches, custom parser dependency or per-node JavaScript callbacks.
 
@@ -296,7 +299,7 @@ All three private fields were compared with plain enumerable string keys,
 non-enumerable string keys, module-local symbols and WeakMaps. The kernels,
 fixtures and pool settings stay fixed. Fresh-process screens and fixed short
 repeats on Node 22/24 find no worthwhile overall improvement that preserves the
-current representation. [The measurements](benchmarks.md#private-field-comparison)
+current representation. [The measurements](https://github.com/website-local/grovedom/blob/1209e924d3a161abd9797678c92f4ac57e59dc13/docs/history/benchmarks.md#private-field-comparison)
 retain failed controls and the shared-JS-heap limitation of the short repeats.
 
 Most selection methods already use the proxy's WeakMap entry; the private state

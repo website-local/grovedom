@@ -109,6 +109,8 @@ export function createOperations(kernel) {
         }
         if (state.wordLength) {
             const length = state.wordLength, bytes = state.byteLength;
+            // observe applies the queue before reading. Clear its lengths first:
+            // even on failure, earlier commands may already have taken effect.
             state.wordLength = state.byteLength = 0;
             commandViews(state, length, bytes);
             return kernel.observe(state.owner, operation, nodes, name, state.usedWords, state.usedPayload);

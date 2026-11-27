@@ -205,10 +205,12 @@ export function merge<T>(first: { length: number; [index: number]: T }, second: 
  * Structural object avoids requiring DOM globals in Node-only TypeScript projects. */
 export type CompiledWasmModule = object;
 export interface InitOptions {
-  /** A local path, file URL, bytes, or compiled module. Defaults to the bundled Wasm. */
+  /** Bytes or a compiled module; Node also accepts a local path/file URL, browsers a fetch URL. */
   wasm?: string | URL | ArrayBuffer | Uint8Array | CompiledWasmModule;
   heap?: 'pool' | 'global' | 'document';
+  /** Maximum idle instances in pool mode (default 8). Zero disables reuse. */
   poolSize?: number;
+  /** Maximum combined idle linear-memory bytes (default 16 MiB); does not limit live documents. */
   poolMaxBytes?: number;
 }
 /** Configure once before DOM calls. Initialization is synchronous on Node. */

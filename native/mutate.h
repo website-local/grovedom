@@ -2,7 +2,8 @@
 #define GROVEDOM_MUTATE_H
 #include "kernel.h"
 
-/* Operations are synchronous, ordered, and preserve effects preceding failure. */
+/* Immediate read/modify/write edits, not buffered gk_execute opcodes. A
+ * nonempty class selection must observe earlier queued writes before gk_edit. */
 enum { GD_EDIT_ADD_CLASS = 16, GD_EDIT_REMOVE_CLASS };
 /* Sort operation 13 optionally takes find contexts in other; it never exposes
  * additional nodes. With no contexts it keeps the ordinary tree-order union. */

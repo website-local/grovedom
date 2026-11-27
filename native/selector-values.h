@@ -1,8 +1,8 @@
 #ifndef GROVEDOM_SELECTOR_VALUES_H
 #define GROVEDOM_SELECTOR_VALUES_H
 #include <lexbor/css/selectors/selector.h>
-/* Byte width of one ECMAScript whitespace character, or zero. ASCII is the
- * common path; checking the remaining bytes never reads beyond the value. */
+/* Byte width of one ECMAScript whitespace character, or zero. Callers must
+ * supply p < end; multibyte checks stay within that range. */
 static inline size_t gd_selector_space(const lxb_char_t *p, const lxb_char_t *end) {
     unsigned c = *p;
     if (c < 128) return c == 32 || (c >= 9 && c <= 13);

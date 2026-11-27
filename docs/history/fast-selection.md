@@ -2,7 +2,7 @@
 
 The earlier [5.7% slowdown](regression-review.md#complete-consumer-replay-with-the-final-kernel)
 compared two versions of fast mode in separate Node processes. It did not
-compare `loadFast()` with `load()`. On the final source, using both loaders
+compare `loadFast()` with `load()`. On the November 26 source, using both loaders
 from **one package, one Wasm pool and one V8 isolate**, the median scan of
 1,645 saved links took **53% less elapsed time** in fast mode. The saved-page
 transform took **17% less**; the XML sitemap was effectively tied.
@@ -109,7 +109,7 @@ See [correctness qualification](../testing.md#current-qualification).
 The original **5.7% elapsed slowdown did not reproduce** on the complete MDN
 crawl. This comparison uses the actual November 25 source as the denominator,
 rather than the fast build immediately preceding the selection change above.
-The recovered runtime diff matched its [recorded SHA-256](../benchmarks.md#complete-mdn-replay-2026-11-26):
+The recovered runtime diff matched its [recorded SHA-256](usage-profile.md#complete-mdn-replay-2026-11-26):
 `976ad04dfbb861e611edcf59d2c5f77a053995d6c343a12fd8bdeabe0d2e57ac`.
 Both revisions were rebuilt with identical release flags, compiler, verified
 Lexbor library and WASI inputs. A third entry was a byte-identical copy of the
@@ -135,3 +135,38 @@ difference was +0.2%; CPU was +2.8%. This result applies to the retained crawl.
 Rebuilt Wasm SHA-256: November 25
 `f7d97bcccb9887182bb203606b177d22aaf9ae71a99546f8c7ded8e97a2001e7`;
 current `27464c0491d0452b58ce75cab47c3ad7a844812ad499d9ec50dc32165b821101`.
+
+## Writing through a fast selection, 2026-11-27
+
+On `a8ac7c1`, reading `links.eq(i).attr('href')` uses the captured ID, but
+setting the attribute asks for a one-element array. On the original MDN
+CSS `display` response described above, 1,542 of 1,645 hrefs started with
+`/` and were rewritten. A candidate passed the ID to the shared command
+writer for named scalar setters. The fast loop went from 1,542 calls to
+`Uint32Array.of` to zero; both versions matched Cheerio on every href and
+the complete serialized page. On the already processed copy of the page,
+only one of 1,623 links needed a rewrite in a separate baseline check.
+
+The timing panel used the original response and no allocation instrumentation.
+Each loader ran six blocks in fresh Node 24.18.0 JIT processes with the same
+rebuilt pooled Wasm. Each block ran the baseline, candidate and identical
+baseline control in one of the six possible orders (36 processes total).
+Workload order rotated. Per case and process: eight warmups and five batches
+of three replays. All serialized outputs matched Cheerio outside the timer.
+The table gives medians of within-block ratios of median batch times;
+below one means less elapsed time. All blocks are included.
+
+| Workload | Candidate / baseline, load | Control / baseline, load | Candidate / baseline, fast | Control / baseline, fast |
+|---|---:|---:|---:|---:|
+| Rewrite links and flush, page already parsed | 1.052 | .973 | .855 | .987 |
+| Parse, rewrite, run the MDN external-link hook, serialize and dispose | .975 | .980 | .998 | .978 |
+| HTML120 | 1.028 | .950 | .986 | .906 |
+| HTML600 | .941 | .981 | 1.111 | .941 |
+| Sitemap600 | .996 | .989 | 1.124 | 1.011 |
+| SVG300 | .934 | .695 | 1.156 | .960 |
+
+The fast rewrite ratio ranged from .653 to 1.070 (control .855–1.119).
+The avoided allocations are attributable to the change. The full saved-page
+transform was near parity in fast mode, three general fast medians were
+adverse, and the controls varied. The candidate was discarded. This panel
+did not measure a full crawl or qualify a published package.

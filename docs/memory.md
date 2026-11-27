@@ -1,8 +1,9 @@
 # Ownership and memory
 
 Explicit `$.dispose()` clears pending commands, releases kernel ownership and
-invalidates retained selections and node handles. Returned strings and snapshots
-own their data. Finalization is a fallback with no deadline guarantee.
+invalidates retained selections and node handles. Extracted strings and plain
+attribute snapshots remain usable. An array of handles does not keep them valid.
+Finalization is a fallback with no deadline guarantee.
 
 | Wasm heap | Ownership and retention |
 |---|---|
@@ -34,7 +35,8 @@ Lexbor's allocator hooks are initialized once by the loader.
 - Live `attribs` enumeration retains one private map per document until mutation
   or disposal. It has no byte cap; caller-visible attribute snapshots are independent.
 - Selector plans have a bounded per-document cache; values and buffers reuse
-  capacity. Prior rename interfaces remain until their owning subtree is freed.
+  capacity. Renaming moves the handle to a replacement element. Lexbor can still
+  reference the old, emptied interface, so it stays in the arena until document disposal.
 - Load options and facade construction finish before allocating an owner, so a
   throwing getter cannot strand a document even without finalization support.
 
@@ -44,10 +46,11 @@ Diagnostics track document backing allocations and Wasm capacity, not total JS
 heap, RSS, immediate OS reclamation or absence of fragmentation. They do not ship
 with release JavaScript.
 
-The final 0.1.2 pre-release check repeats **120 cycles / 2,430 document lifetimes**
-on all four backends, passing fixed capacity and plateau assertions with custom
-inputs disabled. Final tracked live/control bytes are zero. Fresh and trimmed
-pool capacity returns to zero; global memory retains its high water for reuse.
+The final 0.1.2 pre-release check ran **120 cycles / 2,430 document lifetimes**
+on native and all three Wasm heap modes. Fixed capacity and plateau assertions
+passed with custom inputs disabled. Tracked live/control bytes were zero at exit.
+Fresh and trimmed pool capacity returned to zero; global memory retained its
+high water for reuse.
 
 `bench/memory-stress.mjs` contains the authored budgets. **A custom corpus disables
 those budgets** and must be reported separately. Configure the backend as in

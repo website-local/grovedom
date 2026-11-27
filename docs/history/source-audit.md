@@ -185,7 +185,7 @@ matched IDs without registering unrelated descendants, preserving reclamation
 after subtree replacement. Repeated raw data assignments reuse immutable node
 kind while retaining the flush before coercion. Dense/deep ordering, overlapping
 and template roots, identity, generation rollover and allocation-failure recovery
-are checked separately from the [operation/resource evidence](../benchmarks.md#relative-list-resource-correction).
+are checked separately from the [operation/resource evidence](https://github.com/website-local/grovedom/blob/1209e924d3a161abd9797678c92f4ac57e59dc13/docs/history/development-benchmarks.md#relative-list-resource-correction).
 
 ## Insertion, ownership and traversal follow-up
 

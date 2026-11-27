@@ -1,8 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-// The engine owns the resource family through transformation AND serialization.
-// Its nested srcdoc, sitemap and generated-example loads use this same adapter.
-// Keep this lifecycle policy outside the synchronous DOM implementation.
+// Offline replay helper. Keep nested $.load() documents in the same scope
+// through serialization; concurrent resource callbacks need separate owners.
 export function createEngineAdapter(loadDocument) {
   const scopes = new AsyncLocalStorage();
   function load(...args) {

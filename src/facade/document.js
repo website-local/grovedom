@@ -59,6 +59,7 @@ export function createFacade(kernel, decodeInput) {
         return value;
     }
     class SingleMember {
+        // Own fields let fast eq() work even with read-only names on Object.prototype.
         state;
         [singleMemberId];
         previous;
@@ -68,12 +69,12 @@ export function createFacade(kernel, decodeInput) {
             this[singleMemberId] = id;
             this.previous = previous;
         }
+        // Reads can use the captured ID until splice/merge replaces membership.
+        // Zero is never a node ID; it tells attr(name) to read the replacement list.
         get ids() { return this.#list ??= Uint32Array.of(this[singleMemberId]); }
         set ids(list) { this.#list = list; this[singleMemberId] = 0; }
     }
     function selection(state, ids, previous) {
-        // Fast eq() snapshots one ID. Materialize its array only for operations
-        // that need a collection, including splice/merge replacing membership.
         if (typeof ids === 'number') return new Selection(new SingleMember(state, ids, previous));
         const value = { state, ids, previous };
         const target = new Selection(value);

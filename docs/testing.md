@@ -1,8 +1,9 @@
 # Correctness tests
 
 `npm test` runs deterministic Node tests against the backend selected in
-[setup](prototype.md#checks). The unit suite needs no network, browser or timing
-run. Cases dispose their documents, including on failure.
+[setup](prototype.md#checks). The suite needs no external network, browser or
+benchmark run. The demo-server test uses loopback. DOM cases dispose
+their documents, including on failure.
 
 | Source | What is checked |
 |---|---|
@@ -19,7 +20,7 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
-### 0.1.5 commit review, 2026-11-27
+### Unreleased 0.1.5 (`ba9e3b6`, November 27)
 
 Three new cases failed on the November 26 Wasm build and passed after the
 facade fixes. Both loaders now resolve a class callback's return value before
@@ -40,158 +41,33 @@ TypeScript 6.0.3 passed the standalone Node/native and browser fixtures with
 strict library checks. The workspace fixture passed with ES2022 and Node types;
 all four project files also passed diagnostics with the original configuration.
 The one-shot workspace run, which also checks external declarations together,
-exceeded the local memory budget. No declarations changed. The November 26
-consumer and timing results below predate these fixes; hosted CI and actual
-browser execution were not part of this review.
+exceeded the local memory budget. No declaration signatures changed.
 
-### 0.1.5 fast selection, 2026-11-26
-
-Both final suites covered 92 files and 2,980 cases: pooled Wasm passed 2,929
-with 51 excluded; native passed 2,917 with 63 excluded. No failures. New cases
-cover fast single-member snapshots, live buffered edits, disposal, `splice`,
-`merge`, form-value fallbacks and inherited IDs on ordinary selections.
-Seed 1738742569 passed 200 fuzz cases / 400 executions per backend, with zero
-live documents or backing bytes at exit. The 53 selection/transfer cases also
-passed on document heaps and on the global heap (one exclusion there).
-
-The assembled Node, browser and native entries passed 76 public contracts each;
-normal and fallback browser VMs each passed 810 with 35 excluded. Workspace
-and package declarations passed, as did all 33 structural shapes. The
-[fast-mode review](history/fast-selection.md) records 80 complete offline
-consumer replays with exact outputs and cleanup. These are local source and
-package checks; published-package consumer qualification is still open.
-
-### 0.1.5 regression repair, 2026-11-26
-
-The [review](history/regression-review.md) reproduced two error-ordering
-regressions against HEAD and class callback/whitespace differences against
-Cheerio. Eight new cases failed on the previous candidate. A ninth checks
-whole UTF-8 code points at a class boundary; a tenth covers named toggling
-on whitespace-only, missing and empty class values. The fixtures also cover
-array getters, repeated origins, committed writes preceding a failed XML edit
-and empty selections.
-
-Both final suites ran on Node 24.18.0 JIT, using matching release binaries:
-
-| Check | Result |
-|---|---|
-| Pooled Wasm, 92 files | 2,978 cases: 2,927 passed, 51 excluded, zero failures |
-| Native, same 92 files | 2,978 cases: 2,915 passed, 63 excluded, zero failures |
-| Fuzz, each backend | Seed 1738742569: 200 cases / 400 executions, 22 malformed-safety cases and 22 rejected executions; zero live documents or backing bytes at exit |
-| Complete retained MDN replay | All 49 comparison runs and both uninstrumented final-JS checks matched the 145 responses, 197 files and 2,842 distinct discovery tuples, with complete cleanup |
-
-The assembled package passed 76 public contracts per Node, browser and native
-entry. Both portable browser VM modes passed all 16 modules and release
-contracts, with 810 cases passed and 35 excluded each. Workspace and standalone
-package declarations passed. All 33 structural shapes matched Cheerio. Additional
-boundary/transfer tests passed on document Wasm heaps (42) and the global heap
-(41, one exclusion). The native allocation-failure suite passed under ASan and
-UBSan, including partial class edits and successful recovery. The guarded
-build driver timed out during compilation; the same source, flags and verified
-dependency library were compiled separately and the complete harness then ran.
-These results apply to the [final local build](history/regression-review.md#final-named-toggle-correction),
-not the previous candidate below. An actual browser and hosted release CI were
-not part of this review.
-
-### 0.1.5 usage-informed optimization
-
-The now-superseded 2026-11-25 candidate on `1209e92` added parent-selector
-guards, ordered fixed-string class commands and string `closest` traversal.
-Its matching O3/ThinLTO builds used existing Clang 19.1.7 and the
-pinned, verified Lexbor source/patches; checks ran under Node 24.18.0 JIT.
-
-| Check | Result |
-|---|---|
-| Full pooled-Wasm suite | 92 files / 2,968 cases: 2,917 passes, 51 exclusions, zero failures |
-| Full native suite | Same 92 files / 2,968 cases: 2,905 passes, 63 exclusions, zero failures |
-| Seeded fuzz, each backend | Seed 1738742569; 200 cases / 400 buffered/direct executions, 22 malformed-safety cases and 22 rejected executions; zero live documents/backing bytes afterward |
-| Assembled public package contracts | 76 checks each through Node, browser and native entries |
-| Assembled portable browser VM, normal and fallback | Each: sixteen ESM modules, release contracts, 810 passes / 35 exclusions, zero failures |
-| Declarations | Workspace and standalone assembled Node/native/browser declarations pass with existing TypeScript 6.0.3 |
-| Structural diagnostics | 33 authored shapes match Cheerio; final live document/backing counters are zero |
-| Saved-page and exercise comparisons | Every final timing replay matches Cheerio 1.2.0 for its observed result, including exact serialized output and source-row counts on the four saved slices |
-| Complete retained MDN replay, 2026-11-26 | 36 timed runs plus three profiles pass: 145 responses, 197 exact files, 2,842 distinct discovery tuples, publication/outcome/link oracles and complete cleanup; both source loaders on retained engine `1cb1299` |
-
-New differential tests cover class whitespace/duplicates, duplicate node visits,
-callbacks, detached nodes, both loaders, HTML/XML and buffered/direct execution;
-closest origin/order/template/context/error behavior; and parent-guard mutation,
-rename, missing-name resolution and detached scope. Early new-test attempts had
-nine, then one assertion failure because the checker assumed Cheerio honored
-the optional closest context and GroveDOM template roots had nodeType 11. Those
-expectations were corrected; the 78-case focused group and full suites then
-passed. A later dispatch experiment was withdrawn, and the final rebuilt Wasm
-is byte-identical to the candidate used in the full suites and final timing panel.
-
-These are local correctness results, not hosted CI, actual-browser testing,
-published-package consumer qualification or a sustained-memory claim. This
-checkpoint did not repeat sanitizer/fault-injection or every Wasm heap mode.
-[Performance evidence](benchmarks.md#015-usage-informed-optimization-2026-11-25)
-keeps the adverse general-workload timings and unresolved non-regression separate.
-The subsequent [complete consumer panel](benchmarks.md#complete-mdn-replay-2026-11-26)
-uses fresh matching builds of HEAD and this candidate. It does not install a
-published package, adopt engine `4151d03`, or qualify sustained memory.
-Temporary builds and raw receipts are cleaned under the workspace retention rule.
+The [November 26 consumer and timing results](history/fast-selection.md) predate
+these fixes. After discarding the scalar-write experiment, all 183 focused
+pooled-Wasm tests passed on the restored runtime. Hosted CI, actual browsers
+and the consumer using a published package were outside these local checks.
 
 ### Published 0.1.4
 
-<a id="014-namespace-selection-and-decoding-review"></a>
-Experimental **0.1.4 is published on npm**. Its namespace and selection changes
-landed in `5026b83`; `aaf989b` withdrew the direct byte-input shortcut to restore
-ordinary Node decoding. Commit `1209e92` changed documentation and version
-metadata only; the 0.1.5 implementation above was qualified separately.
-
-| Checkpoint | Evidence |
-|---|---|
-| `5026b83`, Node 24.18.0 full suites | 90 files / 2,946 cases per backend: pooled Wasm 2,895 passes / 51 exclusions; native 2,883 / 63 |
-| Namespace lifetime fix | 410 focused passes and eighteen injected native history/clone failure sites |
-| Hosted CI at `5026b83` | User reports every job and the required gate passed, including macOS |
-| Decoder correction | 146 focused passes across decoding, loading/options, both backends, global/document Wasm heaps and portable transport; both new regressions fail on `5026b83` and pass after correction |
-| Corrected package fixtures | 69 files verified; 76 contracts per Node/browser/native entry and per each of four workers; four public decoder cases |
-| Corrected normal/fallback browser VM | Each passes sixteen modules, release contracts and 810 cases / 35 exclusions |
-| Corrected `aaf989b` release context | User reports development and release CI passed; npm 0.1.4 publication reported on 2026-11-15 |
-
-The locally counted full suites apply to `5026b83`, before the decoder
-correction; the focused/package/VM checks qualify that correction. Later hosted
-passes are user-reported, without independently retrieved logs or artifact
-hashes. Their CI coverage does not extend the named actual-browser or downstream
-qualification. The new 0.1.5 metadata is outside those hosted runs.
-
-The [namespace/selection record](history/selection-and-namespace-reuse.md#qualification)
-and [decoder follow-up](history/selection-and-namespace-reuse.md#decoder-correction)
-preserve the exact scope, unsuccessful attempts and corrected checker.
-[Performance evidence](benchmarks.md#014-reported-ci) keeps the earlier checkpoint
-and both corrected-source CI receipts separate. The withdrawn byte shortcut's
-earlier timing and capacity benefits no longer apply.
-
-## Earlier qualification
-
-Counts and reported CI results belong to their named source/artifact checkpoints.
-Exclusions, failed attempts and coverage limits remain in the linked records.
-
-| Checkpoint | Detailed record |
-|---|---|
-| <a id="014-style-and-wrapper-reuse-local"></a>0.1.4 style/wrapper reuse | [85 files / 2,752 cases per backend](history/operation-reuse.md#correctness) |
-| <a id="released-013-selection-modes"></a>0.1.3 selection modes | [84 files, mode contracts, packages and workers](history/testing.md#released-013-selection-modes) |
-| <a id="013-ci-follow-up"></a>0.1.3 CI follow-up | [Reported `887268c` pass and worker-timeout investigation](history/testing.md#013-ci-follow-up) |
-| <a id="013-release-preparation"></a>0.1.3 release preparation | [53 release checks and offline package verification](history/testing.md#013-release-preparation) |
-| <a id="released-012"></a>0.1.2 release | [2,505-case matrix, sanitizer, fuzz, fault and memory checks](history/testing.md#released-012) |
-| <a id="012-read-path-follow-up"></a>0.1.2 read paths | [Seventeen regressions, matrix and package checks](history/testing.md#012-read-path-follow-up) |
-| <a id="reported-012-ci-passes"></a>0.1.2 hosted CI | [Reported passes and their limits](history/testing.md#reported-012-ci-passes) |
-| <a id="012-api-optimizations"></a>0.1.2 API optimizations | [Runtime and consumer comparisons](history/testing.md#012-api-optimizations) |
-| <a id="012-fragment-load-child-and-form-fixes"></a>Fragment/load/child/form | [Regression and resource checks](history/testing.md#012-fragment-load-child-and-form-fixes) |
-| <a id="012-insertion-traversal-and-ownership-review"></a>Insertion/ownership | [Runtime, lifecycle and consumer checks](history/testing.md#012-insertion-traversal-and-ownership-review) |
-| <a id="012-initialization-follow-up"></a>Initialization | [Reentrancy and retry checks](history/testing.md#012-initialization-follow-up) |
-| <a id="011-full-matrix"></a>0.1.1 | [Full matrix and selected browser results](history/testing.md#011-full-matrix) |
+The full local suites at `5026b83` covered 2,946 cases per backend, **before**
+the Node/Wasm decoder correction. The correction passed 146 focused checks across
+backends, heaps and portable transport, plus package and VM contracts. Development
+and release CI were reported passing for `aaf989b` before npm publication on
+November 15. Those passes do not cover unreleased 0.1.5. See the
+[decoder and release record](history/selection-and-namespace-reuse.md#decoder-correction).
 
 ## Browser entry
 
-Serve the workspace and matching Wasm over HTTP, then open
-`test/browser-correctness.html?wasm=../assets/grovedom.wasm`:
+Build matching Wasm, then serve the repository root:
 
 ```sh
 node scripts/serve-demo.mjs . 8080
 ```
 
+Open `http://127.0.0.1:8080/test/browser-correctness.html`. By default the
+page loads `/build/wasm/grovedom.wasm`; for a different build, supply
+`?wasm=/path/to/grovedom.wasm` pointing to a file the server can serve.
 The page runs the selected 845 WPT-derived cases through async initialization
 and reports passes, failures, exclusions and known failures separately. It
 makes no benchmark or CDN request. A resolved known failure requires review.
@@ -220,9 +96,8 @@ GROVEDOM_BROWSER_FALLBACK=1 node --experimental-vm-modules test/browser-sandbox.
 
 These run under Node with no Node globals in the browser module context. They
 exercise the portable graph, not a browser engine. Optional `PACKAGE_ROOT TEST_ROOT`
-arguments select a package and its matching fixtures. Historical Pages releases
-must use their own assertions: 0.1.0 has 814 passes, 32 exclusions and two known
-failures, unlike the current suite.
+arguments select an assembled package and its matching fixtures. Pages checks
+use fixtures from the same release as the binary.
 
 ## Additional checks
 
@@ -241,19 +116,18 @@ DOM and worker checks retain it. Fault checks still run after a failing sanitize
 suite if the build succeeded. [CI](releasing.md) also checks artifact integrity
 and publication failures using mock commands without registry credentials.
 
-## Broader corpus follow-up
+## Offline corpus checks
 
 The [balanced generator](../bench/balanced-fixtures.mjs) supplies sixteen families
 in each of HTML, XML and SVG. The [workload](../bench/corpus-workload.mjs) checks
 serialization, 27 selectors, raw relations, callbacks, seeded edits and retained
 snapshots. Four malformed XML/SVG inputs check rejection/lifecycle safety.
 
-The separate private convenience sample preserves 48 public responses from
-50 fixed requests: no replacements for two transport failures, with redirects,
-error/challenge bodies and one duplicate body pair retained. It contains no MDN
-pages and is not a representative production distribution. The combined 96-input
-check has 92 exact matches and four explicit rejections on native, every Wasm heap
-and the portable Node entry, including native sanitizer and direct-mode checks.
+An earlier run added 48 saved public responses to the 48 generated inputs.
+The sample included redirects, error pages and a duplicate, and no MDN pages.
+The combined check produced 92 exact matches and four explicit rejections on
+native, every Wasm heap and the portable Node entry, including sanitizer and
+direct-mode checks. This was a convenience sample; it is not shipped with the suite.
 
 The offline [checker](../bench/check-corpus.mjs) fetches nothing. Its manifest
 `entries` contain `id`, `group`, `mode` (`html`/`xml`/`svg`), relative UTF-8 `file`,

@@ -50,7 +50,7 @@ twice as many timed baseline samples as candidate or control samples. General
 replays called the same workload functions with all three graphs. The same-day
 MDN panel used fresh processes and also had unusually long startup/core delays.
 Neither establishes that one optimization caused the original eight slow medians.
-Those [measurements remain recorded](../benchmarks.md#015-usage-informed-optimization-2026-11-25).
+Those [measurements remain recorded](usage-profile.md#015-usage-informed-optimization-2026-11-25).
 
 ## Isolated repair comparison
 
@@ -104,7 +104,7 @@ three. The first repair's runtime diff hash was
 The retained MDN 0.7.5 / engine `1cb1299` replay ran six blocks of six fresh
 processes. Labels 0–5 below were cycled modulo six from initial order
 0,1,5,2,4,3. Each cell occupied every position once. The
-[dataset and application timer](../benchmarks.md#complete-mdn-replay-2026-11-26)
+[dataset and application timer](usage-profile.md#complete-mdn-replay-2026-11-26)
 were unchanged. Both source graphs were on the same filesystem; all 36 runs
 matched 145 responses, 197 exact files, 2,842 distinct discovery tuples,
 publication/link oracles and complete cleanup. All elapsed times, including
@@ -224,7 +224,7 @@ every block in both modes.
 ## Complete consumer replay with the final kernel
 
 The retained MDN application used the same [frozen responses, oracles and
-application timer](../benchmarks.md#complete-mdn-replay-2026-11-26). Seven
+application timer](usage-profile.md#complete-mdn-replay-2026-11-26). Seven
 blocks each compared seven fresh processes. The initial variant order was
 0,1,6,2,5,3,4; labels advanced modulo seven after each block. All 49 runs
 completed, with 145 responses, 197 exact files, 2,842 distinct discovery tuples,

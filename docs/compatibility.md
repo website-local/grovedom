@@ -34,7 +34,7 @@ their documented ordering, arguments and receiver.
 
 ## Selection modes
 
-Since 0.1.3, the API offers two document factories on all three entries:
+Node, browser and native entries each offer two document factories:
 
 | Factory | Selection node access | TypeScript API / selection |
 |---|---|---|
@@ -59,9 +59,7 @@ own independent handle brands.
 
 The two modes share their method prototype. Internal calls remain unsupported
 interception points, and undocumented fields have no compatibility promise.
-The [measured comparison](history/mode-initialization.md) favors plain selections
-for public callbacks in its bounded diagnostic, without establishing a general
-complete-workload gain.
+The [measured comparisons](benchmarks.md#current-result) show where fast mode helped and where it did not.
 
 ## Options
 
@@ -78,20 +76,32 @@ Select parsing has targeted parse5-compatible insertion modes; other parser-vers
 recovery is best-effort. Foreign-fragment CDATA follows the tested WPT behavior
 even where Cheerio/parse5 differs.
 
-XML preserves qualified, case-sensitive names. Its options include
-`decodeEntities`, `lowerCaseTags`, `lowerCaseAttributeNames`, `selfClosingTags`,
-`emptyAttrs`, `encodeEntities`, `xmlMode`, `recognizeSelfClosing` and
-`recognizeCDATA`. It does not validate XML, fetch resources or expand DTD entities.
-With `encodeEntities: false`, text is verbatim but attribute quotes still become
-`&quot;`. Per-call serializer options cover the implemented XML serialization controls.
-Static `html`/`xml` keeps an existing selection's own rendering options; pass its
-`.get()` node array to apply per-call options.
+XML preserves qualified, case-sensitive names by default. Set `lowerCaseTags`
+or `lowerCaseAttributeNames` to fold names. `decodeEntities`, `encodeEntities`
+and `selfClosingTags` control entity handling and serialization. XML always
+recognizes CDATA and self-closing markup and quotes empty attribute values;
+the accepted `recognizeCDATA`, `recognizeSelfClosing` and `emptyAttrs` booleans
+do not switch those behaviors. The parser does not validate XML, fetch external
+resources or expand DTD entities.
+
+Use `$.html(nodes, options)` for per-call serialization options. A selection
+renders with its own document settings; pass `selection.get()` to apply options
+to its nodes. `$.xml(input?)` has no options argument. With
+`encodeEntities: false`, XML text is verbatim but attribute quotes still become
+`&quot;`. See the [serializer tests](../test/serializer-options.test.mjs).
+
+The Node/Wasm entry calls a Buffer's own `toString('utf8')`, including an
+override. The native package decodes the selected byte range through a fresh
+Buffer view. If your input relies on a custom decoder, decode it to a string
+before passing it between backends.
 
 ## Lifetime and boundaries
 
-Selections snapshot membership; callbacks observe preceding writes. Observed
+Selections snapshot membership. Reads inside callbacks observe preceding writes;
+entering a callback does not by itself flush the queue. Use `$.flush()` to execute
+queued commands explicitly. Earlier successful writes survive a later error. Observed
 detached nodes remain valid until `$.dispose()`, which is idempotent, discards
-pending commands and invalidates handles. Returned strings/arrays remain valid.
+pending commands and invalidates handles, including handles in a previously returned array.
 Handles stay within their document, worker and package. GC cleanup has no deadline
 guarantee. See [ownership and memory](memory.md) for pool limits and retained capacity.
 
@@ -156,8 +166,8 @@ inconsistent cloned-root links or neighboring-node deletion in self-replacement.
 
 ## Qualification
 
-Experimental **0.1.4** has scoped [namespace, decoder and package qualification](testing.md#current-qualification)
-and user-reported development and release CI passes for the corrected release.
+Experimental **0.1.4** has scoped [namespace, decoder and package qualification](testing.md#published-014)
+and reported development and release CI passes for the corrected release.
 The CI matrix covers Linux Node 22.0.0/22/24 and pooled Wasm on Windows/macOS
 with Node 24, including packed installs. Native remains Linux x64/glibc only;
 [release policy](releasing.md) defines that baseline.
@@ -171,4 +181,3 @@ coverage remain unqualified; portable normal/fallback checks run under Node.
 other backends/heaps also skip. [Testing](testing.md) records the full scoped
 matrix; [integration](integration.md) describes the consumer replay. Correctness
 passes do not establish [performance or production adoption](benchmarks.md).
-[Historical inventory](history/compatibility.md) retains earlier API audits.

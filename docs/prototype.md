@@ -9,11 +9,16 @@ disk-backed scratch location appropriate for your environment.
 ## Build
 
 Developer scripts accept environment variables; **shipped runtime code does not**.
-Set `TMPDIR`, `GROVEDOM_LEXBOR_SOURCE`, `GROVEDOM_BUILD_DIR`,
-`GROVEDOM_WASM_BUILD_DIR`, `GROVEDOM_WASI_SYSROOT` and `GROVEDOM_WASM_BUILTINS`.
-The pinned dependency is recorded in [native/dependency.json](../native/dependency.json).
+Set `TMPDIR` to disk-backed scratch and `GROVEDOM_LEXBOR_SOURCE` to the pristine
+[reviewed Lexbor tree](../native/dependency.json). The Wasm build also requires
+`GROVEDOM_WASI_SYSROOT` and `GROVEDOM_WASM_BUILTINS`; native requires Linux
+and Node-API headers (`NODE_INCLUDE_DIR` overrides the default). The commands
+below use the default output directories, `build/native` and `build/wasm`.
+If you set `GROVEDOM_BUILD_DIR` or `GROVEDOM_WASM_BUILD_DIR`, pass those
+paths to package assembly as well.
 
 ```sh
+npm ci
 npm run build:native
 npm run build:wasm
 node scripts/package-targets.mjs --out=./build/packages --wasm=./build/wasm --native=./build/native
@@ -77,7 +82,7 @@ the entry is reserved before those callbacks run. Failed initialization releases
 that reservation and can be retried. No package metadata compatibility check is
 performed: distribute the matching JS and artifact together.
 
-The `loadFast()` export introduced in 0.1.3 uses the same initialization and options.
+`loadFast()` uses the same initialization and options as `load()`.
 It selects plain collections for each document; `load()` keeps numeric-index
 Proxies. Nested `$.load()` retains the selection mode. Browsers require the same
 awaited `init()` before either factory. See [selection modes](compatibility.md#selection-modes)
@@ -90,10 +95,11 @@ import { init, load } from 'grovedom/browser';
 await init({ wasm: new URL('./grovedom.wasm', import.meta.url) });
 ```
 
-The browser entry requires explicit async initialization. It fetches bytes and
-uses `WebAssembly.compile`, without requiring streaming compilation or a specific
-Wasm MIME type. DOM calls are synchronous afterward. Concurrent/repeated init
-calls are rejected; await the original call. URL fetching follows browser CORS
+The browser entry fetches a URL, compiles supplied bytes, or uses a supplied
+`WebAssembly.Module` directly. Initialization is asynchronous in all three cases;
+URL loading needs neither streaming compilation nor a specific Wasm MIME type.
+DOM calls are synchronous afterward. Concurrent or repeated init calls are
+rejected; await the original call. URL fetching follows browser CORS
 and CSP rules. Support is best-effort: reported Firefox 150 and Chromium 140
 [correctness-page runs](testing.md#reported-browser-runs) pass the selected suite,
 while WebKit and broader browser API coverage remain unqualified.
@@ -120,7 +126,8 @@ not add a package dependency or establish an adoption multiplier.
 See [correctness testing](testing.md) for the current matrix, pinned reference
 suites and browser correctness page.
 
-`npm test` uses developer-only diagnostic entries. Select backend/heap with
+`npm test` defaults to pooled Wasm. To run the native suite after both builds,
+use `GROVEDOM_BACKEND=napi npm test`. Developer diagnostics select the backend and heap with
 `GROVEDOM_BACKEND=napi|wasm` and `GROVEDOM_WASM_HEAP=pool|global|document`.
 Build locations use the variables above. `GROVEDOM_TEST_BROWSER=1` exercises the
 portable byte path under Node. `node --experimental-vm-modules

@@ -69,48 +69,30 @@ try {
 
 ## Selection modes
 
-Version **0.1.3** adds `loadFast(content, options?, isDocument?)`
-from `grovedom-native`. It shares `load()` initialization and DOM methods, with
-plain selections accessed through `.get(index)` or iteration. Use `load()` when
-code needs numeric selection indexing such as `$('p')[0]`. Chains and nested
-`$.load()` calls retain their document's mode; generic `.map()` value collections
-remain numerically indexed. TypeScript exposes `FastGroveDOMAPI` and
-`FastSelection` without numeric selection indexing.
-
-Both modes share the facade and native kernel, callback and ownership rules.
-See the [context rules](https://github.com/website-local/grovedom/blob/main/docs/compatibility.md#selection-modes)
-for queries through another document. Measure your complete workload when
-choosing a mode; a general speedup is not established.
+Use `load()` when code expects numeric indexing such as `$('p')[0]`. With
+`loadFast()`, use `.get(index)`, `.eq(index)` or iteration. Both factories
+accept the same arguments, preserve callback semantics and snapshot selection
+membership. Chains and nested `$.load()` calls keep the document's mode.
+Generic mapped values still support indexing; the TypeScript types
+`FastGroveDOMAPI` and `FastSelection` omit it for node selections. See the
+[context rules](https://github.com/website-local/grovedom/blob/main/docs/compatibility.md#selection-modes).
 
 ## Document lifetime and workers
 
-Always dispose each document in `finally`. `$.dispose()` is idempotent and
-invalidates that document's selections and node handles. Serialize or extract
-the values you need before disposal; garbage collection is only a cleanup fallback.
+Call `$.dispose()` in `finally` after serializing or extracting your results.
+Disposal is idempotent. It discards buffered writes and invalidates selections
+and node handles. Returned strings and plain attribute snapshots remain usable.
+Garbage collection is only a fallback.
 
-Selections snapshot their membership. Nodes belong to the document and package
-entry that created them. Transfer markup or extracted values between documents
-and workers; cross-document node adoption and shared handles are unsupported.
-Native and Wasm entries have independent initialization and node identities.
-
-DOM calls are synchronous and occupy the calling thread. Caller-managed Node
-workers may own independent documents; GroveDOM creates no threads itself.
-The instance, document, selections and handles stay in the thread that parsed
-the input. Send markup or extracted values between workers; passing handles to
-`structuredClone` or `postMessage` is unsupported.
+Each worker initializes its own parser and owns its documents. Transfer markup
+or extracted data; passing handles to `structuredClone` or `postMessage` is
+unsupported. GroveDOM does not create workers.
 
 ### Internal state
 
-Selections and node handles expose direct internal properties such as `_state`.
-Undocumented records, constructors, fields and helpers are unsupported, with
-**no compatibility promise, even between patch releases**. Their names, layouts,
-mutability and enumeration may change without deprecation. This policy also
-applies to future classes; public documented methods retain their stated contract.
-
-Retaining internal records can keep their document reachable. Do not mutate
-them or rely on them to bypass ownership checks. Explicit disposal releases the
-native document and clears the facade's owner reference; retained selections
-and nodes remain invalid afterward.
+Fields such as `_state` are unsupported and may change even between patch
+releases. Retaining internal records can keep a document reachable; mutating
+them can break ownership checks. Use documented methods and explicit disposal.
 
 ## Initialization
 

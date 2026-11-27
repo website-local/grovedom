@@ -125,7 +125,8 @@ void gd_attributes_normalize(gd_document *doc, lxb_dom_node_t *node) {
 }
 
 int gd_attributes_clone(gd_document *doc, lxb_dom_node_t *source, lxb_dom_node_t *clone) {
-    /* Metadata ownership must not expose a handle and retain unseen clones. */
+    /* Key history by node pointer. Assigning an ID just to copy metadata
+     * would keep an otherwise unobserved detached clone alive until disposal. */
     for (gd_attribute_history *entry = doc->attribute_history; entry; entry = entry->next) {
         if (entry->owner != source) continue;
         gd_attribute_history *copy = lexbor_mraw_alloc(doc->html->dom_document.text, sizeof(*copy));

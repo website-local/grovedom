@@ -1,35 +1,20 @@
-# Historical evidence
+# Measurement and audit records
 
-These documents preserve earlier design decisions and scoped investigation
-results, including later release follow-ups. Commands, defaults and “current”
-statements describe their named checkpoints, not today's public API. Controls,
-failures and source references remain part of the evidence.
-Use [the current README](../../README.md) for setup and support status.
+For today's API, build commands and validation status, use the
+[compatibility guide](../compatibility.md), [setup guide](../prototype.md) and
+[test matrix](../testing.md#current-qualification). The records below describe
+specific source revisions. Check the comparator, controls, exclusions and
+timing scope before carrying a result forward.
 
-- [Benchmark history](benchmarks.md)
-- [Development benchmark details](development-benchmarks.md)
-- [Read-path and remote comparisons](read-performance.md)
-- [Reported development and release measurements](release-benchmarks.md)
-- [Correctness checkpoints](testing.md)
-- [Source compatibility audit history](source-audit.md)
-- [Release optimization follow-ups](release-followups.md)
-- [Isolated performance review](performance-review.md)
-- [Selector experiments](selector-experiments.md)
-- [Direct facade state](internal-state.md)
-- [Array helpers and mode experiments](array-helpers.md)
-- [Callback loop follow-up](callback-loops.md)
-- [Direct collection methods](direct-methods.md)
-- [Selection mode initialization](mode-initialization.md)
-- [Style and literal-wrapper reuse](operation-reuse.md)
-- [Kernel work reductions](kernel-work-reduction.md)
-- [Namespace lifetime and selection reuse](selection-and-namespace-reuse.md)
-- [Buffered class and general-workload regression review](regression-review.md)
-- [Fast selections and the same-VM MDN comparison](fast-selection.md)
-- [Memory measurements](memory.md)
-- [Stack audit](stack.md)
-- [Dependency and optimization research](research.md)
-- [Compatibility inventory](compatibility.md)
-- [Consumer integration](integration.md)
-- [Design rationale](design.md)
-- [Earlier prototype guide](prototype.md)
-- [Earlier roadmap](roadmap.md)
+| Question | Record |
+|---|---|
+| What did the 0.1.5 profile find, and what needed repair? | [Original candidate and offline replay](usage-profile.md); [class and traversal regression review](regression-review.md) |
+| Where did fast selections help? | [Link scans, whole crawls and the discarded scalar-write change](fast-selection.md) |
+| What shipped in 0.1.4? | [Style and wrapper reuse](operation-reuse.md), [kernel changes](kernel-work-reduction.md), [namespace ownership, selection reuse and decoder correction](selection-and-namespace-reuse.md) |
+| What did released builds measure? | [Separate CI and browser receipts](release-benchmarks.md) |
+| What informed the implementation limits? | [Source audit](source-audit.md), [dependency research](research.md), [memory](memory.md) and [Wasm stack](stack.md) |
+
+Earlier prototype guides, milestone roadmaps, API inventories and experiment
+logs are available in the [0.1.4 documentation snapshot](https://github.com/website-local/grovedom/tree/1209e924d3a161abd9797678c92f4ac57e59dc13/docs/history).
+For offline use, list them with `git ls-tree --name-only 1209e92:docs/history`
+and read one with `git show 1209e92:docs/history/<file>.md`.
