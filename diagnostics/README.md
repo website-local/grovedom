@@ -19,6 +19,11 @@ and ASCII-probe calls, bytes and logical scalar loads. Byte counts include
 overlapping tail reads; load counts describe the C algorithm, not retired CPU
 instructions. These counters also compile out of release builds.
 
+`customHas` and `customContains` count custom predicate evaluations.
+`nthSiblings` counts sibling nodes examined by the custom nth-of matcher,
+including non-elements. These units identify repeated selector work without
+adding clocks to each candidate; they do not measure elapsed time.
+
 Fragment diagnostics report HTML fragment-parser calls/time, input bytes, lazy
 insertion-context requests/creation attempts, and subtree-clone calls/time.
 They distinguish repeated parsing from allocation of the reusable template

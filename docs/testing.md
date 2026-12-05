@@ -20,6 +20,20 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
+### December 5 experiment restoration
+
+The [library experiments](history/library-experiments.md) retained no production
+optimization. Release Wasm and native artifacts rebuilt byte-identically to
+their experiment baselines. The final suites covered 93 files and 2,999 cases
+per backend: pooled Wasm passed 2,948 with 51 exclusions; native passed 2,936
+with 63 exclusions. Both had zero failures. The 16 added cases cover custom
+pseudo-selector error ordering, contexts, mutation and nth-of ordinal behavior.
+
+The ordinary suites used the 64 MiB V8 old-space limit; worker checks used
+32 MiB. Two earlier grouped attempts exhausted 32 MiB and are not passing
+evidence. These checks do not add published-package consumer or actual-browser
+qualification to the November results below.
+
 ### Unreleased 0.1.5 (`ba9e3b6`, November 27)
 
 Three new cases failed on the November 26 Wasm build and passed after the

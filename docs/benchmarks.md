@@ -21,6 +21,16 @@ instead of 128, with 64 class reads on both versions; this is an operation
 count, not an elapsed-time result. See [current correctness checks](testing.md#current-qualification)
 and the [consumer evidence by version](integration.md).
 
+## Library experiments, 2026-12-05
+
+The [four selector experiments](history/library-experiments.md) produced large
+focused gains but no accepted production optimization. First-result queries
+reduced their fixture time by 49–53%; tag-first has by 40–44%; and nth-of prefix
+reuse by 91–92%. The final custom-only combination made the general fast panel
+6.1% slower (unchanged control +0.1%) and compatible saved MDN 3.8% slower
+(control −1.5%). All optimization paths were removed. Release artifacts rebuilt
+identically to the baseline; only diagnostics, regression cases and results stay.
+
 ## V8 JIT check, 2026-11-27
 
 On `ba9e3b6`, eight Node 24.18.0 processes traced normal V8 tiering with

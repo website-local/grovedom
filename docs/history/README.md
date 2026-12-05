@@ -8,6 +8,7 @@ timing scope before carrying a result forward.
 
 | Question | Record |
 |---|---|
+| Which techniques from similar libraries survived experiments? | [December 5 selector experiments and discard decisions](library-experiments.md) |
 | What did the 0.1.5 profile find, and what needed repair? | [Original candidate and offline replay](usage-profile.md); [class and traversal regression review](regression-review.md) |
 | Where did fast selections help? | [Link scans, whole crawls and the discarded scalar-write change](fast-selection.md) |
 | What shipped in 0.1.4? | [Style and wrapper reuse](operation-reuse.md), [kernel changes](kernel-work-reduction.md), [namespace ownership, selection reuse and decoder correction](selection-and-namespace-reuse.md) |

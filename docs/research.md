@@ -51,9 +51,11 @@ Those comparisons are not current full-workload backend rankings.
 ## Library techniques reviewed, 2026-12-05
 
 The November 25–27 sessions, retained profiles and source at `36e66b7` were
-compared with the upstream sources below. These are implementation candidates,
-not measured GroveDOM gains. This review changes no runtime code and runs no
-new timing panel. The earlier [scalar-write](history/fast-selection.md#writing-through-a-fast-selection-2026-11-27),
+compared with the upstream sources below. The subsequent
+[implementation experiments](history/library-experiments.md) tested all four
+candidates and retained no production optimization: targeted gains did not
+justify the observed ordinary-workload regressions. The discussion below records
+the original rationale. The earlier [scalar-write](history/fast-selection.md#writing-through-a-fast-selection-2026-11-27),
 [attribute-guard](history/usage-profile.md#015-usage-informed-optimization-2026-11-25)
 and [V8 inlining](benchmarks.md#v8-jit-check-2026-11-27) results still apply.
 

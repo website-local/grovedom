@@ -41,8 +41,9 @@ withdrawn direct byte-input shortcut. The later [attribute guard screen](history
 also ended without those changes. Their adverse results still apply to the
 tested designs. Profile a different workload or mechanism before revisiting them.
 
-The [December 5 library review](research.md#library-techniques-reviewed-2026-12-05)
-identifies compact direct-child selector plans as a candidate for the existing
-MDN workload, and first-result queries for consumers that request one match.
-Neither has measured gains; the pseudo-selector candidates still need an
-applicable workload.
+The [December 5 experiments](history/library-experiments.md) tested direct-child
+plans, first-result queries, tag-first predicates and a query-local nth-of prefix.
+Targeted gains reached 92–93%, but controls and ordinary-workload regressions
+did not justify retaining the production changes. Keep the diagnostic counters
+and regression coverage; revisit only with a different design or a consumer
+profile dominated by the affected selectors.

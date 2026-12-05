@@ -338,6 +338,7 @@ static int has_relative(gd_document *doc, node *scope, selector_list *list, unsi
 }
 
 static int has(gd_document *doc, node *scope, selector_list *list, unsigned depth) {
+    GD_PROFILE_ADD(GP_CUSTOM_HAS, 1);
     /* :has establishes its own context. Only a direct traversal in its list
      * gives nested :is/:not branches a relative context in Cheerio. */
     gd_selector_context previous = doc->selector_context;
@@ -366,6 +367,7 @@ static int within_scope(gd_document *doc, node *n) {
 }
 
 static int contains(gd_document *doc, node *root, const lxb_css_selector_contains_t *text) {
+    GD_PROFILE_ADD(GP_CUSTOM_CONTAINS, 1);
     if (!text->str.length) return 1;
     // domutils getText, used by Cheerio selectors, treats br as a newline and
     // skips template fragment roots. Reuse one document buffer across matches.
@@ -416,6 +418,7 @@ static int atom(gd_document *doc, node *n, selector *s, unsigned depth) {
             if (!match_list(doc, n, anb->of, depth + 1)) return 0;
             long index = 1;
             for (node *p = type == LXB_CSS_SELECTOR_PSEUDO_CLASS_FUNCTION_NTH_CHILD ? n->prev : n->next; p; p = type == LXB_CSS_SELECTOR_PSEUDO_CLASS_FUNCTION_NTH_CHILD ? p->prev : p->next) {
+                GD_PROFILE_ADD(GP_NTH_SIBLINGS, 1);
                 if (p->type == LXB_DOM_NODE_TYPE_ELEMENT && match_list(doc, p, anb->of, depth + 1)) index++;
                 if (doc->error_code) return 0;
             }

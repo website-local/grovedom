@@ -50,7 +50,7 @@ static const char *names[GP_COUNT] = {
     "selectorCaseEqual", "selectorCasePrefix", "selectorCaseSuffix",
     "selectorCaseDash", "selectorCaseSubstring", "selectorCaseToken",
     "fragmentParse", "fragmentBytes", "insertionContextCalls",
-    "insertionContextCreates", "clone"
+    "insertionContextCreates", "clone", "customHas", "customContains", "nthSiblings"
 };
 
 gp_scope gp_start(unsigned phase) {
