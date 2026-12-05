@@ -47,3 +47,96 @@ developer environment variables; public runtime options use `init`.
 [Historical research](history/research.md) preserves parser comparisons, source
 links, allocator findings, threading rationale and rejected optimization ideas.
 Those comparisons are not current full-workload backend rankings.
+
+## Library techniques reviewed, 2026-12-05
+
+The November 25–27 sessions, retained profiles and source at `36e66b7` were
+compared with the upstream sources below. These are implementation candidates,
+not measured GroveDOM gains. This review changes no runtime code and runs no
+new timing panel. The earlier [scalar-write](history/fast-selection.md#writing-through-a-fast-selection-2026-11-27),
+[attribute-guard](history/usage-profile.md#015-usage-informed-optimization-2026-11-25)
+and [V8 inlining](benchmarks.md#v8-jit-check-2026-11-27) results still apply.
+
+**Direct-child selector plans are the strongest new lead for the existing MDN
+workload.** jsoup's
+[ImmediateParentRun](https://github.com/jhy/jsoup/blob/master/src/main/java/org/jsoup/select/StructuralEvaluator.java)
+stores consecutive child predicates together and checks them in one parent loop.
+MDN uses this shape in its four-branch interactive-example selectors, such as
+`.code-example > .html.interactive-example > code`. GroveDOM's
+[guards](../native/selectors.c) reject candidates using one terminal and one
+parent atom, then call Lexbor for the complete branch. The
+[pinned match_node implementation](https://github.com/lexbor/lexbor/blob/f4cbbcd91359a0ec9499e3ce7e263de629482d61/source/lexbor/selectors/selectors.c)
+creates execution entries and cleans their pool on each call; ordinary
+`lxb_selectors_find` already reuses entries during a tree walk.
+
+A bounded plan for fully supported tag/ID/class compounds joined by `>` could
+finish those admitted matches without restarting the general evaluator. This
+would replace work on that narrow path, rather than add another rejection test
+to every node. Reuse existing class/tag semantics and retain the general path
+for other selectors. Template boundaries, scoped roots, duplicate selections,
+case rules and error behavior remain requirements. The
+[November 25 profile](history/usage-profile.md#015-usage-informed-optimization-2026-11-25)
+reduced guard validations on the saved display page from 24,815 to 5,449 with
+the existing parent guard; it does not measure this proposed plan. A fresh
+profile must establish the remaining execution-entry cost before timing it.
+
+**Stop when the requested first result is known.** Selectolax's
+[css_first](https://selectolax.readthedocs.io/en/latest/lexbor.html#selectolax.lexbor.LexborHTMLParser.css_first)
+and [first-match callback](https://github.com/rushter/selectolax/blob/master/selectolax/lexbor/selection.pxi)
+stop traversal after a match. GroveDOM currently collects the base query before
+applying `:first` or `:eq(0)` in [operations.js](../src/facade/operations.js),
+and scalar [extract()](../src/facade/selection.js) calls `find()` before taking
+the first member. A limited query could avoid walking the remaining tree and
+building/transferring unused IDs. Start with selector forms whose order and
+validation can be preserved; arbitrary positional chains need the full result.
+Scalar extraction also has descriptor getters and callback observations to
+preserve. An ordinary `$('a').first()` has already executed its query, so changing
+`first()` alone cannot help. Lexbor's `MATCH_FIRST` option, already enabled here,
+deduplicates selector-list matches for one node; it does not stop the tree walk.
+The inspected MDN/engine sources do not establish a hot scalar-extraction or
+positional-first workload, so this is a separate workload candidate.
+
+**Cheap predicate ordering and structural caches remain conditional.**
+css-select's [rule ordering](https://github.com/fb55/css-select/blob/master/src/helpers/selectors.ts)
+and jsoup's [cost ordering](https://github.com/jhy/jsoup/blob/master/src/main/java/org/jsoup/select/CombiningEvaluator.java)
+delay expensive predicates. GroveDOM's custom `match_chain` starts with the
+last atom: `article:has(.missing)` can search descendants before rejecting a
+non-article element. Its custom nth-of matcher also recounts matching siblings
+for each candidate. Servo's [NthIndexCache](https://github.com/servo/stylo/blob/main/selectors/nth_index_cache.rs)
+shows how to distinguish selector lists and forward/reverse indices;
+css-select's [descendant matcher](https://github.com/fb55/css-select/blob/master/src/general.ts)
+reuses ancestor results. For GroveDOM, any result cache needs a bounded lifetime
+within one synchronous query, with selector/context distinctions and template
+boundaries preserved. Parsed-plan caching alone does not cache these results.
+The retained [consumer diagnostic](history/kernel-work-reduction.md) recorded
+zero relevant tag-first, contains and custom nth-of entries. These sources
+strengthen the mechanism, but do not reopen those deferred campaigns.
+
+Several other lessons are already covered or have limited relevance:
+
+- [LinkeDOM](https://github.com/WebReflection/linkedom/blob/main/deep-dive.md)
+  avoids child-array maintenance through linked structure. GroveDOM's Lexbor
+  tree already has sibling/parent links and iterative walks. Public selections
+  still need their snapshot membership; changing the tree layout does not
+  remove that requirement.
+- [LOL HTML](https://blog.cloudflare.com/html-parsing-2/) avoids unnecessary
+  token materialization and host callbacks through selective parsing and
+  compiled selector execution. GroveDOM already keeps class edits and string
+  `closest` inside the kernel. A streaming rewrite API would require a different
+  contract from retained mutable selections and hooks that read prior writes;
+  it provides no basis for transparently reordering the current consumer.
+- [jsoup's reusable evaluators](https://jsoup.org/apidocs/org/jsoup/select/Evaluator)
+  support avoiding repeated selector parsing. GroveDOM already has a bounded
+  document-owned plan cache. The November 25 session recorded 56 distinct
+  non-simple selectors in only 58–59 calls per page, so the low hit rate is
+  mostly compulsory misses, despite whole-cache eviction. A larger cache alone
+  cannot eliminate those first parses; cross-document reuse would need a
+  separate ownership design for ASTs, arenas and document-specific IDs.
+- [htmlparser2](https://github.com/fb55/htmlparser2#readme) documents parser
+  shortcuts, and [node-html-parser](https://github.com/taoqf/node-html-parser#readme)
+  explicitly targets a simplified DOM. Their parser rankings do not establish
+  faster equivalent parsing, mutation and serialization for GroveDOM.
+
+Any implementation comparison still follows the [measurement rules](benchmarks.md#short-checks):
+profile the relevant workload, rebuild matching artifacts, check output and
+ownership, and compare both loaders with controls and adverse results retained.

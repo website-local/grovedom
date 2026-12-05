@@ -40,3 +40,9 @@ withdrawn direct byte-input shortcut. The later [attribute guard screen](history
 [scalar-write experiment](history/fast-selection.md#writing-through-a-fast-selection-2026-11-27)
 also ended without those changes. Their adverse results still apply to the
 tested designs. Profile a different workload or mechanism before revisiting them.
+
+The [December 5 library review](research.md#library-techniques-reviewed-2026-12-05)
+identifies compact direct-child selector plans as a candidate for the existing
+MDN workload, and first-result queries for consumers that request one match.
+Neither has measured gains; the pseudo-selector candidates still need an
+applicable workload.
