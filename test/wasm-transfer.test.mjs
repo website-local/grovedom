@@ -38,6 +38,23 @@ test('Wasm transfer scratch handles its boundary, overflow and interleaved owner
   assert.equal(kernel.stats().liveBytes, 0);
 });
 
+test('queued names span the Wasm scratch boundary and ordinary reads validate every ID', () => {
+  // Seven command words, one read ID, two payload bytes and a 16,350-byte name.
+  const name = '雪'.repeat(5450);
+  const owner = kernel.create('<p ' + name + '="short" ' + name + '雪="long"></p>', true, false);
+  try {
+    const ids = kernel.query(owner, 'p', Uint32Array.of(1), false);
+    const words = Uint32Array.of(3, 1, 0, 2, 0, 0, ids[0]);
+    const text = Uint8Array.of(65, 66);
+    assert.equal(kernel.observe(owner, 1, ids[0], name, words, text), 'short');
+    assert.equal(kernel.observe(owner, 1, ids, name + '雪', words, text), 'long');
+    assert.equal(kernel.read(owner, 2, ids, ''), 'AB');
+    assert.equal(kernel.read(owner, 1, ids, name), 'short');
+    assert.equal(kernel.read(owner, 1, new Uint32Array(), name), undefined);
+    assert.throws(() => kernel.read(owner, 1, Uint32Array.of(ids[0], 0), name), { code: 'ERR_GROVEDOM_HANDLE' });
+  } finally { kernel.dispose(owner); }
+});
+
 test('pending commands stay document-owned across nested callbacks', () => {
   const a = load('<p>A</p>'), b = load('<p>B</p>');
   try {

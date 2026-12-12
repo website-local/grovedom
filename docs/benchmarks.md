@@ -10,6 +10,7 @@ and browser timings answer different questions.
 
 | Source and workload | Observation | Limit |
 |---|---|---|
+| [December 12 layout, transport and Lexbor review](history/transport-review.md) | The combined changes sped up the raw walk but slowed Wasm selector rollover. Eleven isolated alternatives and an adapted Lexbor build were screened separately. | None qualified. Ten alternatives and the dependency trial missed a latency limit; the remaining control was unstable. The runtime matches `992cf3a`. |
 | [0.1.4 release CI](#014-reported-ci) | All 16 authored Cheerio comparisons exceeded 3×. | Four synthetic cases; three version comparisons favored 0.1.3. |
 | [0.1.5 class and traversal changes](history/regression-review.md#final-kernel-comparison) | Collection edits and string `closest` reduced repeated work. | Compatible mixed-token edits were 13% slower than the preceding candidate. Compatible HTML120 and SVG300 were 13.5% and 29.5% slower than the original baseline. |
 | [November 26 source, two loaders in one V8 isolate](history/fast-selection.md) | `loadFast` used 53% less time than `load` scanning 1,645 saved links and 17% less on the saved-page transform. | Most of the scan advantage existed before the change. The sitemap was effectively tied; warmed full-crawl ratios varied by order. |

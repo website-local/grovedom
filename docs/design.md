@@ -109,6 +109,26 @@ to verified build-local source copies. ThinLTO permits cross-file optimization.
 Helpers stay hidden; the binary operation protocol is private and ships with its
 matching JS. There is no protocol version negotiation or plugin framework.
 
+## Commands and reads
+
+Each buffered mutation starts with six unsigned 32-bit words: operation,
+target count, then offset and length for each of two UTF-8 operands. The target
+IDs follow the header; offsets are relative to the submitted byte view.
+The dispatcher checks the header, both ranges and all target IDs before applying
+that command. A later error can leave earlier effects in place. The facade clears
+the submitted lengths before execution so it cannot replay those effects.
+
+When a read follows buffered writes, Wasm transfers command words, read
+IDs, payload and the optional attribute name in that order. Fragment edits
+can replace the document input buffer, so the kernel copies the name into
+that buffer only after applying the writes. Ordinary named reads use the
+input buffer directly. The native binding also reads the name after applying
+pending commands. Both bindings use the same result kinds. On wasm32 the
+result occupies four words: kind, data pointer, length and scalar.
+
+See the [transport review](history/transport-review.md) for the measured
+costs and the reasons to keep the command format and flush boundaries.
+
 ## Invariants
 
 - One ordered queue per document. Reads execute preceding writes; callbacks see

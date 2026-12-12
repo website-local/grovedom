@@ -8,6 +8,7 @@ timing scope before carrying a result forward.
 
 | Question | Record |
 |---|---|
+| What does a document reserve, and which operations cross the binding? | [Document layout, bytecode and transport review](transport-review.md) |
 | Which techniques from similar libraries survived experiments? | [December 5 selector experiments and discard decisions](library-experiments.md) |
 | What did the 0.1.5 profile find, and what needed repair? | [Original candidate and offline replay](usage-profile.md); [class and traversal regression review](regression-review.md) |
 | Where did fast selections help? | [Link scans, whole crawls and the discarded scalar-write change](fast-selection.md) |

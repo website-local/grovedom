@@ -20,6 +20,22 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
+### December 12 experiment restoration
+
+The [layout, transport and Lexbor review](history/transport-review.md) retained
+no runtime changes. Both release binaries rebuilt from the checkout matched
+the measured `992cf3a` binaries byte for byte. Of 219 focused cases, pooled
+Wasm passed all 219; native passed 213 with six Wasm-only skips. These cover
+input and command boundaries, observations, ownership, raw links, XML names,
+foreign content and selectors. The new checks exercise UTF-8 tails around a
+64 KiB reservation, queued attribute names at and beyond the 16 KiB transfer
+boundary, invalid trailing IDs, and sibling identity after removal.
+
+The earlier 3,001-case runs per backend, fuzzing, memory and sanitizer checks
+covered the discarded combined experiment. The upstream Lexbor trial had its
+own [compatibility checks](history/transport-review.md#lexbor). Neither
+qualifies a new release or downstream integration.
+
 ### December 5 experiment restoration
 
 The [library experiments](history/library-experiments.md) retained no production

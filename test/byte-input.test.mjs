@@ -104,6 +104,18 @@ test('unusual Buffer receivers retain the platform decoder behavior', () => {
   assert.equal(decodeInput(input, true), 'subclass');
 });
 
+test('large string inputs preserve the last code point and replace unpaired surrogates', () => {
+  // Wasm reserves three bytes per code unit plus the trailing NUL.
+  // At 21,845 code units that reservation fills exactly 64 KiB.
+  for (const length of [21844, 21845, 21846]) {
+    const tail = 'é雪\ud800!\udc00🌳';
+    const text = 'x'.repeat(length - '<p></p>'.length - tail.length) + tail;
+    const $ = load('<p>' + text + '</p>');
+    try { assert.equal($('p').text(), text.toWellFormed()); }
+    finally { $.dispose(); }
+  }
+});
+
 test('small byte inputs and invalid input types preserve their load contracts', () => {
   for (const size of [0, 1, 8191, 8192, 8193]) {
     const input = Buffer.from('<p>' + 'x'.repeat(size) + '</p>');

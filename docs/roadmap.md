@@ -47,3 +47,8 @@ Targeted gains reached 92–93%, but controls and ordinary-workload regressions
 did not justify retaining the production changes. Keep the diagnostic counters
 and regression coverage; revisit only with a different design or a consumer
 profile dominated by the affected selectors.
+
+The [December 12 review](history/transport-review.md) ruled out the tested
+layout, transport and queue changes for this release. Revisit the Lexbor
+pin separately if an upstream fix matters to a consumer: the newer XML
+name and selector behavior requires compatibility work.
