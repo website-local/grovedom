@@ -415,97 +415,11 @@ static lxb_status_t gd_until_match(gd_document *doc, lxb_dom_node_t *node,
     return status;
 }
 
-/* Node inputs use raw parent links, including template fragments and documents.
- * Only existing handles can be in either input. Don't expose intermediate nodes
- * just to mark a path: doing so would retain otherwise disposable subtrees. */
-__attribute__((noinline)) static const gd_result *gd_filter_containment(gd_document *doc,
-    const uint32_t *ids, size_t count, const uint32_t *other, size_t other_count, uint32_t axis) {
-    if (axis == GD_HAS_COMPOUND) {
-        /* A simple compound is independent of the query root, except that
-         * template fragments can have different visibility for each root. */
-        if (doc->templates) {
-            if (!count) return gd_result_set(doc, GD_IDS, doc->results, 0, 0);
-            if (!gd_reserve((void **) &doc->output.data, &doc->output.capacity, count, sizeof(unsigned char))) {
-                gd_set_error(doc, "ERR_GROVEDOM_MEMORY", "Containment allocation failed");
-                return gd_failed();
-            }
-            memset(doc->output.data, 0, count);
-            for (size_t i = 0; i < count; i++) {
-                const gd_result *matches = gk_query(doc, &ids[i], 1, GD_QUERY_FIND);
-                if (!matches) { doc->output.length = 0; return gd_failed(); }
-                doc->output.data[i] = matches->length != 0;
-            }
-            /* Each nested query ends its allocation scope. Re-enter before
-             * growing results so a cold results buffer is tracked correctly. */
-            if (!gd_begin(doc)) { doc->output.length = 0; return NULL; }
-            gd_results_reset(doc);
-            for (size_t i = 0; i < count; i++) if (doc->output.data[i]) {
-                if (!gd_reserve((void **) &doc->results, &doc->result_capacity, doc->result_count + 1, sizeof(uint32_t))) {
-                    doc->output.length = 0;
-                    gd_set_error(doc, "ERR_GROVEDOM_MEMORY", "Containment allocation failed");
-                    return gd_failed();
-                }
-                doc->results[doc->result_count++] = ids[i];
-            }
-            doc->output.length = 0;
-            return gd_result_set(doc, GD_IDS, doc->results, doc->result_count, 0);
-        }
-        const gd_result *matches = gk_query(doc, ids, count, GD_QUERY_FIND);
-        if (!matches || !matches->length) return matches;
-        /* gk_query ends the allocation scope. Consume all of its result IDs
-         * before reusing the same storage for the matching roots below. */
-        if (!gd_begin(doc)) return NULL;
-        other = matches->data;
-        other_count = matches->length;
-        axis = GD_HAS_NODES;
-    }
-    gd_results_reset(doc);
-    if (axis == GD_HAS_NODES) {
-        /* Index the distinct roots so that even a deep walk can stop at the
-         * last required ancestor. The output still includes every occurrence. */
-        size_t pending = 0;
-        for (size_t i = 0; i < count; i++) {
-            gd_node *root = &doc->nodes[ids[i]];
-            if (!gd_query_root_member(doc, ids, i, root->node)) pending++;
-            root->order = (uint32_t) i;
-        }
-        for (size_t i = 0; pending && i < other_count; i++) {
-            for (lxb_dom_node_t *parent = doc->nodes[other[i]].node->parent; parent; parent = parent->parent) {
-                uint32_t id = (uint32_t) (uintptr_t) parent->user;
-                if (!id) continue;
-                if (doc->nodes[id].mark == doc->mark) break;
-                doc->nodes[id].mark = doc->mark;
-                if (gd_query_root_member(doc, ids, count, parent) && --pending == 0) break;
-            }
-        }
-    } else {
-        for (size_t i = 0; i < other_count; i++) doc->nodes[other[i]].mark = doc->mark;
-    }
-    for (size_t i = 0; i < count; i++) {
-        if (axis == GD_FIND_NODES) {
-            lxb_dom_node_t *parent = doc->nodes[ids[i]].node->parent;
-            for (; parent; parent = parent->parent) {
-                uint32_t id = (uint32_t) (uintptr_t) parent->user;
-                if (id && doc->nodes[id].mark == doc->mark) break;
-            }
-            if (!parent) continue;
-        } else if (doc->nodes[ids[i]].mark != doc->mark) continue;
-        if (!gd_reserve((void **) &doc->results, &doc->result_capacity, doc->result_count + 1, sizeof(uint32_t))) {
-            gd_set_error(doc, "ERR_GROVEDOM_MEMORY", "Containment allocation failed");
-            return gd_failed();
-        }
-        doc->results[doc->result_count++] = ids[i];
-    }
-    return gd_result_set(doc, GD_IDS, doc->results, doc->result_count, 0);
-}
-
 const gd_result *gk_until(gd_document *doc, const uint32_t *ids, size_t count, uint32_t axis,
     const uint32_t *stops, size_t stop_count) {
     GD_PROFILE_SCOPE(GP_TRAVERSE);
     if (!gd_begin(doc)) return NULL;
     if (!gd_valid_ids(doc, ids, count) || !gd_valid_ids(doc, stops, stop_count)) return gd_failed();
-    if (axis == GD_FIND_NODES || axis == GD_HAS_NODES || axis == GD_HAS_COMPOUND)
-        return gd_filter_containment(doc, ids, count, stops, stop_count, axis);
     int duplicates = (axis & 256) != 0;
     axis &= ~256u;
     if (axis != 6 && axis != 7 && axis != 9 && axis != 10) {

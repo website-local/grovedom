@@ -20,22 +20,6 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
-### December 13 selection containment
-
-The [bulk containment paths](benchmarks.md#selection-containment-and-simple-has)
-passed 135 focused selector, template and traversal tests per backend on pooled
-Wasm and native. A seeded mutation oracle compared 7,200 ordered containment
-and string-`has` results per backend across both loaders, HTML/XML and
-buffered/direct execution; tracked live bytes returned to zero. ASan/UBSan fault
-injection covered the three private axes and template-path buffer growth, with
-successful retries and clean disposal. The harness passed with the workspace
-Clang at `-O0`; its default `-O1` diagnostic build exceeded the 45-second
-runner deadline.
-
-The all-files test command exceeded its 45-second runner deadline at a sampled
-peak of 192,268 KiB; it did not complete and is not a full-suite pass. This
-change has focused coverage, not full release qualification.
-
 ### December 13 selection splice
 
 The [typed-ID splice change](benchmarks.md#selection-splice) passed 316

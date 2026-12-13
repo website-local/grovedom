@@ -202,9 +202,6 @@ export function createOperations(kernel) {
         return Boolean(kernel.matches(state.owner, selector, ids.length === 1 ? ids[0] : ids));
     }
     function traverseUntil(state, roots, axis, selector, stops) {
-        // Only simple compounds use the private multi-root has() operation.
-        // Complex selectors keep the established per-root query behavior.
-        if (axis === 13 && !scalarCompound.test(selector)) return null;
         // Positional suffixes apply to each singleton stop test, and relative
         // selectors need the ordinary query path's validation. Keep that path.
         if (selector.includes(':')) {

@@ -33,12 +33,6 @@ changing the shared runtime. Caller batching, early tag checks, streaming
 deferred until a profile shows enough work to justify them. Live hooks can
 change subsequent DOM reads: preserve their order.
 
-December 13 profiling identified repeated node-pair containment calls in
-selection-input `find`/`has` and repeated per-root queries for simple string
-`has`. The retained kernel paths batch those operations while keeping
-complex-selector and template-scoping behavior. Their targeted results and
-ordinary-workload limits are recorded in [performance evidence](benchmarks.md#selection-containment-and-simple-has).
-
 The [selection and namespace review](history/selection-and-namespace-reuse.md)
 records rejected buffer, serialization and traversal changes, including the
 withdrawn direct byte-input shortcut. The later [attribute guard screen](history/usage-profile.md#015-usage-informed-optimization-2026-11-25),
