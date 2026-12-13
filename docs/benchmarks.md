@@ -23,6 +23,25 @@ instead of 128, with 64 class reads on both versions; this is an operation
 count, not an elapsed-time result. See [current correctness checks](testing.md#current-qualification)
 and the [consumer evidence by version](integration.md).
 
+## Reverted selection-containment trial, 2026-12-13
+
+The multi-root containment and simple-compound `has()` change from `17d3efb`
+was reverted in `716c12c`. A follow-up Wasm CI comparison raised concerns:
+compared with the earlier `992cf3a` report, the reported
+`released Wasm/current` median moved from 1.067× to 1.006× for compatible
+SVG300 (about 6.1% more current time), from 1.050× to 1.022× for compatible
+articles600 (about 2.7% more), and from 0.999× to 0.976× for fast SVG300
+(about 2.4% more). Other cases moved in both directions.
+
+These were separate runs against the same released-Wasm reference, not a
+direct `992cf3a`-versus-`17d3efb` pair. The identical-code control medians also
+moved between runs, and the reports do not supply block-level uncertainty.
+They raise an unresolved regression concern but do not establish that this
+change caused the movement. The containment paths were removed as a
+conservative qualification decision; their targeted synthetic gains do not
+establish an ordinary-workload benefit. The reverted code matches `e7cc736`.
+This is not evidence that the remaining library has no room to improve.
+
 ## Selection splice
 
 Removing 512 links eight at a time used to copy 16,640 node IDs into 64

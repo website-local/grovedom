@@ -33,6 +33,11 @@ changing the shared runtime. Caller batching, early tag checks, streaming
 deferred until a profile shows enough work to justify them. Live hooks can
 change subsequent DOM reads: preserve their order.
 
+The December 13 selection-containment trial was reverted after a later Wasm
+comparison raised an unresolved ordinary-workload regression concern. The
+reports were not a direct commit-to-commit comparison; see the
+[rollback evidence](benchmarks.md#reverted-selection-containment-trial-2026-12-13).
+
 The [selection and namespace review](history/selection-and-namespace-reuse.md)
 records rejected buffer, serialization and traversal changes, including the
 withdrawn direct byte-input shortcut. The later [attribute guard screen](history/usage-profile.md#015-usage-informed-optimization-2026-11-25),
