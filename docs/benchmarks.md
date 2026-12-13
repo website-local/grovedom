@@ -62,6 +62,45 @@ the right (2.0% control noise). The direct comparison had unstable native
 controls. We kept no runtime changes. The restored selection suites passed
 150 tests per backend.
 
+## Filtering and transfer experiments, 2026-12-13
+
+**We rolled back every candidate.** Profiling found 3,200 repeated name
+matches in `removeData`, 160,400 IDs copied for 400 `index()` calls and
+194,688 bytes written one at a time for 96 attribute snapshots. Computing
+the sibling index in the kernel sped up the focused case by 2.17×, but
+the wider checks did not justify an ABI change. Reusing parsed names and
+changing ASCII input transfer also missed timing or control limits. Copying
+JSON spans helped attribute snapshots but hurt Unicode and edit workloads.
+
+For `filter` and `not`, the most promising variant compared IDs directly
+when the target set contained one distinct node. Repeated filtering of 400
+nodes improved, but a four-node native case took about 12% longer. Restricting
+the path to at least 16 source nodes missed the fast Wasm sitemap check.
+
+The final cutoff checks used pooled Wasm with `load` on Node 24.18.0. Each
+case ran 18 mirrored blocks rotating three separate JS graphs through all
+six orders. Baseline and control matched the committed source; we excluded
+an earlier setup that had copied the experimental branch into both. Each
+block timed two replays per version, including parsing and disposal. The
+table shows median elapsed-time ratios: baseline / candidate and baseline /
+unchanged control. Values below one mean more time. The last two columns
+split the candidate ratios by which version ran first.
+
+| Minimum source size | Case | Ratio | Control | Baseline first | Candidate first |
+|---:|---|---:|---:|---:|---:|
+| 8 | 400 nodes, one filter/exclusion pair | 1.083 | 0.964 | 1.068 | 1.113 |
+| 8 | SVG300 transform | 0.936 | 0.995 | 0.950 | 0.833 |
+| 256 | 400 nodes, one filter/exclusion pair | 1.093 | 0.984 | 1.074 | 1.108 |
+| 256 | Four nodes, 1,200 filter/exclusion pairs | 0.911 | 0.958 | 0.868 | 0.928 |
+
+The SVG and four-node cases took 6.8% and 9.8% longer, respectively. Both
+exceeded the control's median absolute time deviation capped at 5%. The
+eight-node cutoff also had a one-node control outside the 10% limit (1.130).
+SVG does not call the filter directly, and four nodes fall below the larger
+cutoff. These timings failed the acceptance rule without establishing that
+the new branch caused each slowdown.
+See the [checks after rollback](testing.md#december-13-optimization-phase).
+
 ## Library experiments, 2026-12-05
 
 The [four selector experiments](history/library-experiments.md) produced large

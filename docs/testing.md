@@ -20,6 +20,20 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
+### December 13 optimization phase
+
+After rolling back the [filtering and transfer experiments](benchmarks.md#filtering-and-transfer-experiments-2026-12-13),
+the restored source passed 215 focused tests on each of pooled Wasm and
+native, with no skips or failures. They covered selection membership,
+callbacks, ownership, compatibility, byte input, attribute JSON and command
+boundaries. Both builds used Lexbor `f4cbbcd`.
+
+The 130,000-control XML form test also passed separately on both backends.
+An earlier native run with a test-runner process hit the 192 MiB sampled RSS
+stop. Running the same file directly on the restored code kept the limit in
+place and peaked at 172,708 KiB native and 151,824 KiB Wasm. These are
+focused restoration checks, not a full release qualification.
+
 ### December 12 experiment restoration
 
 The [layout, transport and Lexbor review](history/transport-review.md) retained
