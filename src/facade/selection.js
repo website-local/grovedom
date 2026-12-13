@@ -30,6 +30,21 @@ function filterIds(ids, wanted, include) {
 // Methods retain selection snapshots. Helpers are bound once per facade.
 export function createSelection(context) {
     const { kernel, entry, wrap, selection, inputIds, nodeIds, query, matches, flush, edit, NodeHandle, attributes, attributeValue, enqueue, read, attributeCallback, textCallback, mapped, until, traverseUntil, classes, content, wrapping, data, removeData } = context;
+    function containedIds(state, roots, selector, keepRoots) {
+        // The caller captures roots before array getters run. No pair means no DOM read.
+        const targets = inputIds(state, selector);
+        alive(state);
+        if (!roots.length || !targets.length) return empty;
+        flush(state);
+        if (!keepRoots) return kernel.until(state.owner, targets, 11, '', roots);
+        // All roots may match near the start of a long target list.
+        // Double the prefix to bound total transfer even on a miss.
+        for (let size = roots.length; size < targets.length; size *= 2) {
+            const found = kernel.until(state.owner, roots, 12, '', targets.subarray(0, size));
+            if (found.length === roots.length) return found;
+        }
+        return kernel.until(state.owner, roots, 12, '', targets);
+    }
     function setProperty(source, name, value) {
         const { state, ids } = entry(source);
         if (name === 'namespace')
@@ -174,16 +189,8 @@ export function createSelection(context) {
             const { state, ids } = entry(this);
             if (!selector)
                 return selection(state, empty, this);
-            if (typeof selector !== 'string') {
-                const roots = this.toArray();
-                const result = state.api(selector).filter((i, node) => {
-                    for (let j = 0, length = roots.length; j < length; j++)
-                        if (state.api.contains(roots[j], node)) return true;
-                    return false;
-                });
-                entry(result).previous = this;
-                return result;
-            }
+            if (typeof selector !== 'string')
+                return selection(state, containedIds(state, ids, selector, false), this);
             return selection(state, query(state, selector, ids), this);
         }
         children(selector) { return this._traverse(1, selector); }
@@ -414,6 +421,10 @@ export function createSelection(context) {
             const { state, ids } = entry(this);
             if (typeof selector === 'string') {
                 if (!selector) return selection(state, empty, this);
+                if (ids.length > 1) {
+                    const found = traverseUntil(state, ids, 13, selector, empty);
+                    if (found !== null) return selection(state, found, this);
+                }
                 const result = new Uint32Array(ids.length), one = new Uint32Array(1);
                 let count = 0;
                 for (let i = 0, length = ids.length; i < length; i++) {
@@ -422,12 +433,14 @@ export function createSelection(context) {
                 }
                 return selection(state, result.subarray(0, count), this);
             }
-            const result = new Uint32Array(ids.length), pair = new Uint32Array(2);
+            if (!selector || !ids.length) return selection(state, empty, this);
+            if (!Array.isArray(selector))
+                return selection(state, containedIds(state, ids, selector, true), this);
+            // Array getters can change both membership and ancestry per root.
+            const result = new Uint32Array(ids.length), pair = state.containsIds ??= new Uint32Array(2);
             let count = 0;
             for (let i = 0, length = ids.length; i < length; i++) {
-                if (!selector) continue;
-                // Resolve per root, preserving array getters and selection snapshots.
-                const wanted = state.api(selector)._state.ids;
+                const wanted = inputIds(state, selector);
                 if (state.owner === null) alive(state);
                 pair[0] = ids[i];
                 for (let j = 0, size = wanted.length; j < size; j++) {

@@ -126,6 +126,11 @@ input buffer directly. The native binding also reads the name after applying
 pending commands. Both bindings use the same result kinds. On wasm32 the
 result occupies four words: kind, data pointer, length and scalar.
 
+Private `gk_until` axes 11–13 carry node-containment and simple-compound
+`has()` operations through the existing binding entry point and `GD_IDS` result
+shape. They add no public API or transfer-buffer layout. Complex selectors
+remain on the established per-root query path.
+
 See the [transport review](history/transport-review.md) for the measured
 costs and the reasons to keep the command format and flush boundaries.
 

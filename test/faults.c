@@ -459,6 +459,59 @@ static void child_handle_growth(int xml, uint32_t operation) {
     fprintf(stderr, "Child handle growth xml=%d operation=%u: %d failure sites recovered\n", xml, operation, recovered);
 }
 
+static void containment_growth(uint32_t axis) {
+    gd_document *doc = gk_new();
+    assert(doc);
+    input(doc, "<main><section><i></i></section></main>");
+    assert(gk_parse(doc, 1, 0));
+    uint32_t child = selected_id(doc, "i"), root = 1;
+    const uint32_t member = axis == GD_FIND_NODES ? child : root;
+    const uint32_t other = axis == GD_FIND_NODES ? root : child;
+    const size_t other_count = axis == GD_HAS_COMPOUND ? 0 : 1;
+    uint32_t repeated[300];
+    for (size_t i = 0; i < 300; i++) repeated[i] = member;
+    size_t before = doc->node_count;
+    input(doc, axis == GD_HAS_COMPOUND ? "i" : "");
+    gd_test_fail_after(0);
+    assert(!gk_until(doc, repeated, 300, axis, &other, other_count));
+    assert(!strcmp(gk_error_code(doc), "ERR_GROVEDOM_MEMORY"));
+    gd_test_fail_after(-1);
+    doc->mark = UINT32_MAX;
+    const gd_result *result = gk_until(doc, repeated, 300, axis, &other, other_count);
+    assert(result && result->kind == GD_IDS && result->length == 300);
+    assert(!memcmp(result->data, repeated, sizeof(repeated)));
+    assert(doc->node_count == before);
+    uint32_t invalid[] = { other, UINT32_MAX };
+    assert(!gk_until(doc, repeated, 300, axis, invalid, 2));
+    assert(!strcmp(gk_error_code(doc), "ERR_GROVEDOM_HANDLE"));
+    gk_delete(doc);
+}
+
+static void template_compound_growth(void) {
+    const uint32_t root = 1;
+    uint32_t repeated[300];
+    for (size_t i = 0; i < 300; i++) repeated[i] = root;
+    for (long failure = 0; failure < 3; failure++) {
+        gd_document *doc = gk_new();
+        assert(doc);
+        input(doc, "<main><i></i><template><b></b></template></main>");
+        assert(gk_parse(doc, 1, 0));
+        input(doc, "i");
+        gd_test_fail_after(failure);
+        assert(!gk_until(doc, repeated, 300, GD_HAS_COMPOUND, NULL, 0));
+        const char *code = gk_error_code(doc);
+        assert(code && (!strcmp(code, "ERR_GROVEDOM_MEMORY") || !strcmp(code, "ERR_GROVEDOM_SELECTOR")));
+        if (!failure) assert(!strcmp(code, "ERR_GROVEDOM_MEMORY"));
+        gd_test_fail_after(-1);
+        const gd_result *result = gk_until(doc, repeated, 300, GD_HAS_COMPOUND, NULL, 0);
+        assert(result && result->kind == GD_IDS && result->length == 300);
+        assert(!memcmp(result->data, repeated, sizeof(repeated)));
+        gk_delete(doc);
+        const size_t *stats = gk_stats();
+        assert(stats[0] == 0 && stats[1] == 0 && stats[4] == 0);
+    }
+}
+
 static void sweep_until_growth(int xml, int duplicates) {
     char source[16000];
     strcpy(source, "<main><i id='start'></i>");
@@ -508,6 +561,10 @@ static void sweep_until_growth(int xml, int duplicates) {
 }
 
 int main(void) {
+    containment_growth(GD_HAS_NODES);
+    containment_growth(GD_FIND_NODES);
+    containment_growth(GD_HAS_COMPOUND);
+    template_compound_growth();
     for (int xml = 0; xml < 2; xml++) for (int duplicates = 0; duplicates < 2; duplicates++) sweep_until_growth(xml, duplicates);
     for (int xml = 0; xml < 2; xml++) {
         child_handle_growth(xml, READ_FIRST_CHILD);

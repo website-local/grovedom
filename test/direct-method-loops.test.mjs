@@ -1,10 +1,112 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { load } from '../diagnostics/index.js';
+import { load, loadFast } from '../diagnostics/index.js';
 
 const disposed = { code: 'ERR_GROVEDOM_DISPOSED' };
 const markup = '<main><section id="left"><i id="a" class="alpha beta">A</i></section>'
   + '<section id="right"><i id="b" class="gamma">B</i></section><i id="c">C</i></main>';
+
+for (const open of [load, loadFast]) {
+  test(`node containment keeps raw ancestry, duplicate occurrences and snapshots (${open.name})`, () => {
+    const $ = open('<main><template><b>text</b></template><aside></aside></main>');
+    try {
+      const main = $('main'), template = $('template'), fragment = template.contents();
+      const b = fragment.children(), text = b.contents().get(0), aside = $('aside');
+      const roots = $([b.get(0), template.get(0), main.get(0), b.get(0), aside.get(0)]);
+      const targets = $([text, main.get(0), fragment.get(0), text, template.get(0)]);
+      const found = roots.find(targets), kept = roots.has(targets);
+      assert.equal(found.end(), roots);
+      assert.equal(kept.end(), roots);
+      assert.deepEqual(found.get(), [text, fragment.get(0), text, template.get(0)]);
+      assert.deepEqual(kept.get(), roots.get().slice(0, 4));
+      assert.equal($.root().find(targets).length, 5);
+      assert.equal(template.find(template).length, 0);
+      assert.equal(b.has(b).length, 0);
+      template.remove();
+      assert.equal(main.find(targets).length, 0);
+      assert.equal(fragment.has(text).length, 1);
+      aside.append(b);
+      assert.deepEqual(roots.has(text).get(), [b.get(0), main.get(0), b.get(0), aside.get(0)]);
+      assert.equal(template.find(text).length, 0);
+      assert.equal(found.get(0), text);
+      assert.equal(kept.get(1), template.get(0));
+    } finally { $.dispose(); }
+  });
+
+  test(`node containment validates inputs before observing pending edits (${open.name})`, () => {
+    const $ = open('<r><a><i/></a><b><x/></b></r>', { xml: true }), other = open('<i/>');
+    try {
+      const a = $('a'), b = $('b'), i = $('i'), empty = $('missing'), foreign = other('i');
+      for (const method of ['find', 'has']) {
+        b.attr('title', method).html('<x></y>');
+        assert.throws(() => a[method](foreign), /another document/);
+        assert.equal(empty[method](i).length, 0);
+        assert.equal(a[method](empty).length, 0);
+        assert.throws(() => a[method](i), { code: 'ERR_GROVEDOM_MUTATION' });
+        assert.equal(b.attr('title'), method);
+      }
+      assert.equal(empty.has(foreign).length, 0);
+      assert.throws(() => empty.find(foreign), /another document/);
+      const target = i.get(0);
+      const changing = Object.defineProperty([], 0, { get() {
+        a.splice(0, 1, b.get(0));
+        return target;
+      } });
+      assert.deepEqual(a.find(changing).get(), [target]);
+      assert.equal(a.find(i).length, 0);
+      let reads = 0;
+      const changingTargets = Object.defineProperty([], 0, { get() {
+        return ++reads === 1 ? $('i').get(0) : $('x').get(0);
+      } });
+      changingTargets.length = 1;
+      const roots = $([$('a').get(0), $('b').get(0)]);
+      assert.deepEqual(roots.has(changingTargets).get(), roots.get());
+      assert.equal(reads, 2);
+      const closing = Object.defineProperty([], 0, { get() { $.dispose(); return target; } });
+      assert.throws(() => a.find(closing), disposed);
+    } finally { $.dispose(); other.dispose(); }
+  });
+
+  test(`late containment matches survive repeated roots, moves and large transfers (${open.name})`, () => {
+    const $ = open(markup);
+    try {
+      const [a, b, c] = $('i').get(), [left, right] = $('section').get();
+      const roots = $([right, left, left]), targets = $([a, ...Array(4096).fill(c), b]);
+      assert.deepEqual(roots.has(targets).get(), [right, left, left]);
+      assert.deepEqual(roots.find(targets).get(), [a, b]);
+      $(b).remove();
+      assert.deepEqual(roots.has(targets).get(), [left, left]);
+      assert.deepEqual(roots.find(targets).get(), [a]);
+      $(right).append(c);
+      assert.equal(roots.find(targets).length, 4097);
+      assert.deepEqual(roots.has(targets).get(), [right, left, left]);
+    } finally { $.dispose(); }
+  });
+
+  test(`has compounds match per-root queries across overlap and edits (${open.name})`, () => {
+    for (const xml of [false, true]) {
+      const $ = open(markup, { xml });
+      try {
+        const [left, right] = $('section').get(), main = $('main').get(0);
+        const roots = $([right, main, ...Array(300).fill(left), $.root().get(0)]);
+        const check = () => {
+          for (const selector of ['*', 'i', 'i.alpha[id]', '.gamma', '#a', '[missing]', 'main i', '> i', 'i:last']) {
+            const expected = roots.get().filter(node => $(node).find(selector).length);
+            const actual = roots.has(selector);
+            assert.equal(actual.end(), roots);
+            assert.deepEqual(actual.get(), expected, selector);
+          }
+        };
+        check();
+        $(right).append($('#a'));
+        $(right).remove();
+        check();
+        $(left).append('<template><i class="alpha" id="inside"></i></template>');
+        check();
+      } finally { $.dispose(); }
+    }
+  });
+}
 
 for (const xml of [false, true]) for (const execution of ['buffered', 'direct']) {
   const options = { xml, execution }, label = `xml=${xml}, ${execution}`;

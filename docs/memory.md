@@ -30,6 +30,11 @@ Lexbor's allocator hooks are initialized once by the loader.
 - Raw edge reads register only the requested child. Static `until` returns only
   accepted nodes, and containment registers no ancestors. Relative-list ordering
   does not expose unrelated descendants.
+- Bulk selection containment marks parent links for existing IDs and returns
+  only requested root/target IDs; it does not wrap intermediate ancestors.
+  Simple compound `has()` reuses the query result buffer, and template scopes
+  use one byte per root in the document's existing output buffer before
+  returning matching root IDs; its capacity remains with the document.
 - Node singleton arrays are lazy. Immediate callbacks borrow a separate array and
   reacquire it after user code; retained selections never share that scratch.
 - Live `attribs` enumeration retains one private map per document until mutation

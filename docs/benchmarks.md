@@ -11,6 +11,7 @@ and browser timings answer different questions.
 | Source and workload | Observation | Limit |
 |---|---|---|
 | [December 13 selection splice](#selection-splice) | A complete 512-link batch rewrite ran 1.47–1.73× faster than `dbf8f97`, winning 71 of 72 paired blocks. | Synthetic transform that repeatedly calls `splice`. The four general demo workloads never call it. |
+| [December 13 selection containment and simple `has`](#selection-containment-and-simple-has) | On 48 section roots, selection-input `find` ran 2.1–8.2× faster and `has` 2.3–10.4× faster. Simple compound string `has` also improved on targeted small and dense trees. | Synthetic API paths. General HTML/XML/SVG medians stayed near parity; ambiguous and adverse observations remain below. |
 | [December 12 layout, transport and Lexbor review](history/transport-review.md) | The combined changes sped up the raw walk but slowed Wasm selector rollover. Eleven isolated alternatives and an adapted Lexbor build were screened separately. | None qualified. Ten alternatives and the dependency trial missed a latency limit; the remaining control was unstable. |
 | [0.1.4 release CI](#014-reported-ci) | All 16 authored Cheerio comparisons exceeded 3×. | Four synthetic cases; three version comparisons favored 0.1.3. |
 | [0.1.5 class and traversal changes](history/regression-review.md#final-kernel-comparison) | Collection edits and string `closest` reduced repeated work. | Compatible mixed-token edits were 13% slower than the preceding candidate. Compatible HTML120 and SVG300 were 13.5% and 29.5% slower than the original baseline. |
@@ -67,6 +68,79 @@ or 10.8% more time, with a 0.987 control. The two orders disagreed
 fresh processes, each with 12 mirrored blocks and five replays per batch.
 The slowdown did not recur (1.042, 1.050, 1.023; all intervals included 1).
 These results support repeated selection edits, not a general DOM speedup.
+
+## Selection containment and simple `has`
+
+A profile of the generated 96-section rewrite counted **6,959** `READ_CONTAINS`
+reads for `has(selection)` and `find(selection)`. The kernel now checks raw
+parent links in bulk rather than issuing a binding call per pair. It preserves
+target/root order and duplicates and returns only IDs that were already in the
+selections. Large
+`has(selection)` inputs grow the transferred target prefix until every root
+has matched or the full input is needed. This avoids per-pair binding calls,
+temporary root wrappers and handles for intermediate ancestors.
+
+For simple compound string selectors such as `i`, `.local` and `[href]`,
+`has()` now performs one multi-root query and tests each result's ancestors.
+Template documents keep per-root selector scope in the native call; complex
+selectors continue through the existing per-root query path. No public method,
+binding entry point, command word or transfer-buffer layout changed; private
+`until` axes 11–13 select the added kernel behavior.
+
+The paired 48-section case made four `find(selection)` or `has(selection)`
+calls per replay. Each timed batch ran two complete replays, with two mirrored
+batches per arm in a block. Results were checked outside the timer. Each
+backend/loader used 12 mirrored blocks. Ratios are baseline/new. All medians
+favored the change; 95 of 96 paired blocks favored it. The remaining block was
+Wasm `loadFast` `find(selection)`. Each block also measured an unchanged copy
+to expose host drift.
+
+| Backend and loader | `find(selection)` | `has(selection)` | Identical control (`find`, `has`) |
+|---|---:|---:|---:|
+| Pooled Wasm `load` | 2.328 [2.083, 2.709] | 2.915 [2.615, 3.198] | 1.088, 1.007 |
+| Pooled Wasm `loadFast` | 2.115 [1.749, 2.596] | 2.301 [2.000, 3.645] | 1.026, 1.103 |
+| Native `load` | 6.962 [6.507, 7.430] | 10.153 [9.344, 11.014] | 0.970, 1.024 |
+| Native `loadFast` | 8.163 [6.127, 9.132] | 10.379 [8.692, 11.393] | 1.039, 0.915 |
+
+Simple string `has()` ran 12 blocks on two targeted shapes: 160 calls on two
+sections with `a.local`, and 15 calls on 96 sections with `*`. The template
+case ran six no-match checks on 32 sections in a document containing an
+unrelated template. Its updated comparison used three import orders and 36
+blocks per backend/loader. The complex fallback used `> p`.
+
+| Backend and loader | Small compound | Dense compound | Template document | Complex fallback |
+|---|---:|---:|---:|---:|
+| Pooled Wasm `load` | 1.330 [1.150, 1.664] | 1.729 [1.543, 1.779] | 1.035 [0.902, 1.209] | 0.955 [0.678, 1.130] |
+| Pooled Wasm `loadFast` | 1.560 [1.102, 2.059] | 1.950 [1.435, 2.260] | 1.122 [1.029, 1.246] | 0.918 [0.786, 1.128] |
+| Native `load` | 1.392 [0.989, 1.698] | 6.135 [2.854, 6.687] | 1.522 [1.319, 1.655] | 0.954 [0.549, 1.262] |
+| Native `loadFast` | 1.641 [1.090, 2.799] | 6.095 [4.869, 6.549] | 1.647 [1.445, 1.797] | 1.034 [0.857, 1.356] |
+
+The complex-selector path showed no repeatable change; its intervals include
+both wins and slowdowns, and one identical control was itself 1.216. The
+updated template comparison against the per-root JS fallback gave native
+ratios of 1.522 [1.319, 1.655] for `load` and 1.647 [1.445, 1.797] for
+`loadFast`; controls were 0.969 and 0.955. Wasm measured 1.035 [0.902, 1.209]
+and 1.122 [1.029, 1.246], with controls 0.992 and 1.021. Those intervals
+include a tie for Wasm `load` but exclude it for the other three configurations.
+The comparison used three import orders and 36 blocks per configuration. The
+template path now also re-enters the native allocation scope after its nested
+queries before growing the returned ID list.
+
+The broader demo comparison used the same short paired harness. The original
+12-block native `loadFast` HTML120 panel measured 0.917 [0.676, 1.168] with a
+1.061 identical control; sitemap600 measured 0.943 [0.770, 1.227] with a 1.082
+control, and SVG300 measured 1.024 [0.820, 1.235] with a 0.985 control.
+Follow-up import orders moved these point estimates around 1, and their
+identical controls also varied. Two follow-up labels were inadvertently run
+again and their raw JSON files replaced; the separate summaries remain in the
+evidence archive. Across original and follow-up orders, point estimates ranged
+from 0.917 to 1.033 for HTML120, 0.943 to 1.037 for sitemap600 and 0.985 to
+1.079 for SVG300. The follow-ups are not pooled. These noisy panels do not
+establish a broad regression or a general speedup. The original mixed CSS
+replay measured 2.038× on native `loadFast`, 2.320× on native `load`, 1.230× on
+Wasm `loadFast` and 1.135× on Wasm `load`; both Wasm intervals included 1.
+These measurements cover authored and synthetic paths only, not consumer
+adoption or a full crawl.
 
 ## Saved selection membership
 

@@ -5,6 +5,10 @@
 - Speed up selection `splice()` by keeping node IDs in typed arrays.
   Removing batches from either end no longer copies every remaining ID
   on each call. Earlier selections and returned node handles stay valid.
+- Batch `find(selection)` and `has(selection)` containment in the kernel, and
+  use one multi-root query for simple compound string `has()` where root scopes
+  allow it. Results preserve input order and duplicates; complex selectors
+  retain their per-root query behavior.
 - Named attribute reads on nonempty `loadFast()` selections from `eq(i)` use
   the captured node ID directly. They still observe pending writes. Replacing
   selection members with `splice` or `merge` changes subsequent reads.
