@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from 'cheerio';
 import { load as slimLoad } from 'cheerio/slim';
-import { compare, summarize } from '../demo/comparison.js';
+import { compare, pairedEvidence, summarize } from '../demo/comparison.js';
 import { cases, page, transform, caseSource, caseReplay } from '../demo/workload.js';
 import * as localXML from '../bench/xml-fixtures.mjs';
 import { page as localPage, replay as localReplay } from './fixtures.mjs';
@@ -91,6 +91,18 @@ test('only independent probe spread filters whole blocks; raw ratios and order a
   assert.equal(result.raw.pairedSpeedup, 5.25);
   assert.equal(result.filtered.pairedSpeedup, 0.5);
   assert.equal(result.byOrder['BAAB/ABBA'].pairedSpeedup, 10);
+  assert.equal(result.raw.faster, 1);
+  assert.equal(result.raw.slower, 1);
+  assert.equal(result.filtered.faster, 0);
+  assert.equal(result.raw.medianInterval95, null);
+});
+
+test('paired median bounds include both extremes at six blocks and resist one outlier at nine', () => {
+  const ratios = [1.03, 0.99, 1, 0.95, 1.01, 0.7];
+  assert.equal(pairedEvidence(ratios.slice(1)).medianInterval95, null);
+  assert.deepEqual(pairedEvidence(ratios), { faster: 2, slower: 3, tied: 1, medianInterval95: [0.7, 1.03] });
+  assert.deepEqual(pairedEvidence([...ratios, 1.02, 1, 8]).medianInterval95, [0.95, 1.03]);
+  for (const invalid of [0, -1, NaN, Infinity]) assert.throws(() => pairedEvidence([invalid]), /ratio/);
 });
 
 test('mismatched reference cancels timing and still disposes the document', async () => {

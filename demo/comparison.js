@@ -5,6 +5,29 @@ export function median(values) {
   const sorted = [...values].sort((a, b) => a - b), middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
+// Each ratio represents one complete mirrored block, not individual replays.
+// These are nominal sign-test bounds: adjacent blocks can share JIT/GC effects.
+export function pairedEvidence(ratios) {
+  if (ratios.some(value => !Number.isFinite(value) || value <= 0))
+    throw new RangeError('Positive finite paired ratios required');
+  const faster = ratios.filter(value => value > 1).length;
+  const slower = ratios.filter(value => value < 1).length;
+  const n = ratios.length;
+  let medianInterval95 = null;
+  if (n >= 6) {
+    // Trim the largest equal tails with binomial probability <= 2.5% each.
+    // Accumulate log probabilities to avoid underflow for large block counts.
+    const sorted = [...ratios].sort((a, b) => a - b);
+    let logProbability = -n * Math.LN2, tail = 0;
+    for (let rank = 0; rank <= n / 2; rank++) {
+      tail += Math.exp(logProbability);
+      if (tail > 0.025) break;
+      medianInterval95 = [sorted[rank], sorted[n - 1 - rank]];
+      logProbability += Math.log((n - rank) / (rank + 1));
+    }
+  }
+  return { faster, slower, tied: n - faster - slower, medianInterval95 };
+}
 export function createProbe(now) {
   let sink = 0;
   function work() {
@@ -12,19 +35,24 @@ export function createProbe(now) {
     for (let i = 0; i < 3000000; i++) value = (Math.imul(value ^ i, 1664525) + 1013904223) | 0;
     sink = value;
   }
-  return () => {
+  function probe() {
     // Keep the cold clock call out of the loop's OSR compilation. Otherwise
     // leaving the optimized loop can repeatedly deoptimize the CPU probe.
     const start = now();
     work();
     return now() - start;
-  };
+  }
+  probe.readSink = () => sink;
+  return probe;
 }
 export function summarize(blocks) {
   const complete = blocks.filter(b => b.complete);
   const kept = complete.filter(b => b.accepted);
-  const stats = rows => ({ blocks: rows.length, pairedSpeedup: median(rows.map(b => b.speedup)),
-    milliseconds: [0, 1].map(i => median(rows.map(b => median(b.milliseconds[i])))) });
+  const stats = rows => {
+    const ratios = rows.map(b => b.speedup);
+    return { blocks: rows.length, pairedSpeedup: median(ratios), ...pairedEvidence(ratios),
+      milliseconds: [0, 1].map(i => median(rows.map(b => median(b.milliseconds[i])))) };
+  };
   return { raw: stats(complete), filtered: stats(kept),
     byOrder: Object.fromEntries(['ABBA/BAAB', 'BAAB/ABBA'].map(order => [order, stats(complete.filter(b => b.order === order))])) };
 }

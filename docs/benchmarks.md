@@ -230,13 +230,41 @@ concrete finding or fix; an idle host is not a prerequisite for diagnosis.
 The [historical records](history/README.md) identify protocols and thresholds
 used at earlier checkpoints. Compare ratios only within the same protocol.
 
+### Reading noisy pairs
+
+The window, short and demo/CI JSON reports count faster, slower and tied
+**blocks** separately for raw and filtered results. Ratios above one favor
+the candidate (second variant for a local pair, current mode in the demo).
+`medianInterval95` uses nominal 95% sign-test bounds on the median ratio,
+with at most 2.5% binomial probability per tail. Fewer than six blocks give
+`null`; six give the full range. Adjacent blocks can share GC, compilation
+and scheduling effects. These are per-comparison diagnostics. A range
+spanning 1 leaves direction unresolved and can include a material slowdown.
+
+In 13 of 66 identical-code comparisons from the [December 12 screens](history/transport-review.md#isolated-screens),
+the raw median implied over 5% more time. Six were among the 22 comparisons
+at or below 15% sibling activity. All 66 six-block intervals included 1.
+Multiplying one side's recorded times by 1.10, 1.25 and 1.50 put the
+entire interval below 1 in 19, 59 and 65 comparisons respectively. This
+checks sensitivity to artificial slowdowns; it does not requalify patches.
+
+Two December 13 HTML120 checks used independent JS graphs, the same pooled
+Wasm binary, two replays per batch and 12 blocks each. All passed the probe.
+Separate processes (`window`, 12 warmups, 25.3% sibling activity) gave
+0.968 [0.878, 1.145]. One process (`short`, 200 warmups) gave 0.940
+[0.870, 1.163], with opposite directions by order (0.927 and 1.037).
+Both compared identical code.
+
 ## Harnesses
 
-- `bench/window.mjs`: manifest, one to three groups, output file, 1–100 warmups
-  and 1–8 replays/batch. Activity defaults to 15%; `--max-busy-percent` accepts
-  0–100. `--busy=pause --max-pauses=3` bounds pauses (0–10) across the panel;
-  `--busy=run` retains the older retry-and-record behavior. Completed blocks save
-  atomically; busy stops exit 2. Changed settings define a separate protocol.
+- `bench/window.mjs`: default `--busy=record` samples activity once per group,
+  pins every variant to the same CPU and runs regardless of load. Set
+  `--cycles=1..6` up front (default one; six rotations with two variants give
+  12 mirrored blocks). Use 1–3 groups, 1–100 warmups and 1–8 replays per
+  batch. The 15% threshold (`--max-busy-percent=0..100`) is informational by
+  default. Explicit `--busy=stop`, `--busy=pause --max-pauses=3` and
+  `--busy=run` retain the stop, bounded pause and retry policies. Completed
+  blocks save atomically; busy stops exit 2.
 - `bench/phase-profile.mjs`, `bench/consumer-profile.mjs` and `bench/fragment-profile.mjs`
   attribute work. Native ticks are reference-clock ticks, not retired core cycles.
 - `bench/run.mjs`, `bench/process.mjs` and `bench/short.mjs` cover authored and

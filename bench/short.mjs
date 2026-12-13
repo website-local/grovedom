@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import * as authored from '../test/fixtures.mjs';
+import { createProbe, pairedEvidence } from '../demo/comparison.js';
 
 const manifest = JSON.parse(readFileSync(process.env.GROVEDOM_AB_MANIFEST, 'utf8'));
 const { page, replay } = manifest.workload ? await import(pathToFileURL(manifest.workload).href) : authored;
@@ -29,26 +30,21 @@ const quantile = (values, fraction) => {
   return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower);
 };
 
-let probeSink = 0, consumed = 0;
-function probe() {
-  let value = probeSink;
-  const start = performance.now();
-  for (let i = 0; i < 3000000; i++) value = (Math.imul(value ^ i, 1664525) + 1013904223) | 0;
-  const elapsed = performance.now() - start;
-  probeSink = value;
-  return elapsed;
-}
+let consumed = 0;
+const probe = createProbe(() => performance.now());
 function measure(load, source) {
   const start = performance.now();
   for (let i = 0; i < iterations; i++) consumed += replay(load, source).length;
-  return (performance.now() - start) / iterations;
+  const elapsed = (performance.now() - start) / iterations;
+  if (!Number.isFinite(elapsed) || elapsed <= 0) throw new Error('Positive finite sample duration required');
+  return elapsed;
 }
 function summarize(blocks) {
   if (!blocks.length) return null;
   const total = values => values.reduce((sum, value) => sum + value, 0);
   const ratio = block => total(block.milliseconds[0]) / total(block.milliseconds[1]);
   const ratios = blocks.map(ratio);
-  return { blocks: blocks.length, medianPairedSpeedup: quantile(ratios, 0.5),
+  return { blocks: blocks.length, medianPairedSpeedup: quantile(ratios, 0.5), ...pairedEvidence(ratios),
     pairedP10: quantile(ratios, 0.1), pairedP90: quantile(ratios, 0.9),
     medianMilliseconds: variants.map((_, i) => quantile(blocks.map(b => total(b.milliseconds[i]) / 4), 0.5)),
     byOrder: Object.fromEntries(['ABBA/BAAB', 'BAAB/ABBA'].map(order => {
@@ -82,7 +78,8 @@ for (const { id, source } of corpus) {
       }
     }
     const reasons = [];
-    if (Math.max(...controls) / Math.min(...controls) > 1.5) reasons.push('unstable-control');
+    if (!controls.every(value => Number.isFinite(value) && value > 0) ||
+        Math.max(...controls) / Math.min(...controls) > 1.5) reasons.push('unstable-control');
     blocks.push({ round, order: round % 2 ? 'BAAB/ABBA' : 'ABBA/BAAB', milliseconds, controls,
       accepted: reasons.length === 0, reasons });
   }
@@ -94,6 +91,6 @@ for (const { id, source } of corpus) {
     blocks });
 }
 console.log(JSON.stringify({ scope: 'short ABBA/BAAB release replay; raw and control-filtered samples; not the full engine workload',
-  node: process.versions.node, variants: variants.map(v => v.name), rounds, iterations, consumed, probeSink,
-  filterPolicy: 'Reject whole balanced blocks only if max/min CPU-probe time exceeds 1.5. Candidate wall times, GC and ratios do not select samples. Steady host load is not detected.',
+  node: process.versions.node, variants: variants.map(v => v.name), rounds, iterations, consumed, probeSink: probe.readSink(),
+  filterPolicy: 'Keep blocks with positive finite CPU-probe times and max/min at most 1.5. Candidate wall times, GC and ratios do not select samples. Steady host load is not detected.',
   results }, null, 2));

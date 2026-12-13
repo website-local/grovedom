@@ -3,19 +3,24 @@ import { fork, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { checkHost } from './host-load.mjs';
+import { median, pairedEvidence } from '../demo/comparison.js';
 const args = Object.fromEntries(process.argv.slice(2).map(value => { const [key, ...rest] = value.split('='); return [key.replace(/^--/, ''), rest.join('=')]; }));
 if (!args.manifest)
-    throw new Error('Use --manifest=FILE [--groups=1..3] [--warmups=1..100] [--iterations=1..8] [--out=FILE] [--busy=stop|pause|run] [--max-pauses=0..10] [--max-busy-percent=0..100]');
+    throw new Error('Use --manifest=FILE [--groups=1..3] [--cycles=1..6] [--warmups=1..100] [--iterations=1..8] [--out=FILE] [--busy=record|stop|pause|run] [--max-pauses=0..10] [--max-busy-percent=0..100]');
 const manifest = JSON.parse(fs.readFileSync(args.manifest));
 const groups = Number(args.groups ?? 1);
 const warmups = Number(args.warmups ?? 20);
 const iterations = Number(args.iterations ?? 1);
-const busy = args.busy ?? 'stop';
+const busy = args.busy ?? 'record';
+const requireQuiet = busy === 'stop' || busy === 'pause';
+const cycles = Number(args.cycles ?? 1);
+if (!Number.isInteger(cycles) || cycles < 1 || cycles > 6)
+    throw new RangeError('Expected --cycles=1..6.');
 const maxBusyPercent = Number(args['max-busy-percent'] ?? 15);
 if (!Number.isFinite(maxBusyPercent) || maxBusyPercent < 0 || maxBusyPercent > 100)
     throw new RangeError('Expected --max-busy-percent=0..100.');
-if (!['stop', 'pause', 'run'].includes(busy))
-    throw new Error('Expected --busy=stop, --busy=pause or --busy=run.');
+if (!['record', 'stop', 'pause', 'run'].includes(busy))
+    throw new Error('Expected --busy=record, --busy=stop, --busy=pause or --busy=run.');
 const maxPauses = Number(args['max-pauses'] ?? (busy === 'pause' ? 3 : 0));
 if (!Number.isInteger(maxPauses) || maxPauses < 0 || maxPauses > 10 || (busy !== 'pause' && maxPauses !== 0))
     throw new Error('Only --busy=pause accepts --max-pauses=0..10.');
@@ -24,20 +29,35 @@ if (!Number.isInteger(groups) || groups < 1 || groups > 3)
 if (!Number.isInteger(warmups) || warmups < 1 || warmups > 100 ||
     !Number.isInteger(iterations) || iterations < 1 || iterations > 8)
     throw new Error('Short screens allow up to 100 warmups and eight replays per batch.');
-const variants = manifest.variants, n = variants.length, reps = groups, blocks = n, results = [];
+const variants = manifest.variants, n = variants.length, reps = groups, blocks = n * cycles, results = [];
 const pauses = [];
 let expected, inputs, stopped = null;
-const median = a => { if (!a.length)
-    return null; const b = a.toSorted((x, y) => x - y); return (b[(b.length - 1) >> 1] + b[b.length >> 1]) / 2; };
 function message(child) { return new Promise((resolve, reject) => { function end(code) { reject(Error('Child exited ' + code)); } child.once('exit', end); child.once('error', reject); child.once('message', m => { child.off('exit', end); child.off('error', reject); resolve(m); }); }); }
 function pin(child, cpu) { const r = spawnSync('taskset', ['-pc', String(cpu), String(child.pid)], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); }
-const comparisons = paired => variants.slice(1).map((v, i) => { const ratio = b => median(b.milliseconds[0]) / median(b.milliseconds[i + 1]), kept = paired.filter(b => b.accepted); return { candidate: v.name, raw: median(paired.map(ratio)), filtered: median(kept.map(ratio)) }; });
+const comparisons = paired => variants.slice(1).map((variant, index) => {
+    const ratio = block => median(block.milliseconds[0]) / median(block.milliseconds[index + 1]);
+    const raw = paired.map(ratio);
+    const filtered = paired.filter(block => block.accepted).map(ratio);
+    return { candidate: variant.name, raw: median(raw), filtered: median(filtered),
+        rawEvidence: pairedEvidence(raw), filteredEvidence: pairedEvidence(filtered) };
+});
+const hostPolicy = {
+    record: 'Sample CPU and sibling activity once per group. Pin every variant to the selected CPU regardless of activity. Blocks report the initial sample.',
+    pause: `Check activity before setup and each block. Above ${maxBusyPercent}%, pause for one second before rechecking. Stop incomplete when the panel pause budget runs out.`,
+    stop: `Check activity before setup and each block. Stop immediately above ${maxBusyPercent}%. No retries or replacement groups.`,
+    run: `Check activity before setup and each block. Above ${maxBusyPercent}%, retry twice at two-second intervals. Run and flag persistent load.`,
+};
 function report() {
-    return { scope: 'Separate persistent implementation processes; synchronous complete preloaded replay including disposal. IPC, load checks, startup and warmups excluded. Two batches per sample; reported milliseconds per whole-corpus replay. Rotate and mirror all variants in each block; rotate/reverse imports.', settings: { groups, blocks, warmups, batches: 2, iterations, busy, maxPauses, maxBusyPercent }, node: process.versions.node, variants: variants.map(v => v.name), corpus: inputs, hostPolicy: busy === 'pause'
-        ? `Before initialization and each block, check CPU/sibling activity once. On busy activity, park children and wait one second before rechecking, within a fixed whole-panel pause budget. Never execute a busy block or repeat a measured block. Stop incomplete when the budget is exhausted. Activity limit: ${maxBusyPercent}%.`
-        : busy === 'stop'
-        ? `Read inherited affinity through taskset. Before initialization and every paired block, sample CPU and sibling activity for one second; stop immediately above ${maxBusyPercent}%. No retries or replacement groups.`
-        : `Read inherited affinity through taskset. Before initialization and every paired block, sample CPU and sibling activity for one second; choose minimum sibling max/mean load. If above ${maxBusyPercent}%, retry twice after2seconds. Record every attempt; run and flag persistent load.`, filterPolicy: 'Retain all raw samples; filter complete blocks only on independent probe max/min>1.5. No control normalization. A stopped panel is incomplete, not a passing screen.', results, pauses, stopped };
+    return {
+        scope: 'Separate persistent processes. Two batches per sample, milliseconds per preloaded corpus replay including disposal. IPC, setup and warmups excluded. Rotate and mirror variants in each block; rotate/reverse imports. Ratios above one favor the candidate.',
+        settings: { groups, cycles, blocks, warmups, batches: 2, iterations, busy, maxPauses, maxBusyPercent },
+        node: process.versions.node,
+        variants: variants.map(v => v.name),
+        corpus: inputs,
+        hostPolicy: hostPolicy[busy],
+        filterPolicy: 'Keep all raw samples. Filter on positive finite independent probes with max/min at most 1.5. No control normalization. A stopped panel is incomplete.',
+        results, pauses, stopped,
+    };
 }
 function save() {
     if (!args.out) return;
@@ -62,7 +82,7 @@ for (let replication = 0; replication < reps; replication++) {
     const children = [], samples = [], paired = [], initialHost = await hostCheck({ replication, stage: 'initial' });
     const group = { replication, initialHost, paired, samples, comparisons: [], complete: false };
     results.push(group);
-    if (busy !== 'run' && !initialHost.quiet) {
+    if (requireQuiet && !initialHost.quiet) {
         stopped = { replication, stage: 'initial', host: initialHost };
         break;
     }
@@ -90,27 +110,31 @@ for (let replication = 0; replication < reps; replication++) {
             assert.deepEqual(report.corpus, inputs);
         }
         for (let block = 0; block < blocks; block++) {
-            // All benchmark children are parked before checking load. Choose by independent
-            // CPU/sibling activity, never by a candidate time. Pin every child to one CPU.
-            const host = await hostCheck({ replication, block, stage: 'block' });
-            if (busy !== 'run' && !host.quiet) {
+            // Keep the default paired blocks adjacent, on the CPU chosen before warmup.
+            const host = busy === 'record' ? initialHost : await hostCheck({ replication, block, stage: 'block' });
+            if (requireQuiet && !host.quiet) {
                 stopped = { replication, block, stage: 'block', host };
                 break;
             }
-            for (const child of children)
-                pin(child, host.chosen.cpu);
+            if (busy !== 'record') {
+                for (const child of children) pin(child, host.chosen.cpu);
+            }
             const forward = variants.map((_, i) => (i + block + replication) % n), order = [...forward, ...forward.toReversed()], milliseconds = variants.map(() => []), probes = [];
             for (const index of order) {
                 const pending = message(children[index]);
                 children[index].send('sample');
                 const r = await pending;
                 assert.equal(r.kind, 'sample');
+                assert(r.samples.length === 2 && r.samples.every(value => Number.isFinite(value) && value > 0),
+                    'Expected two positive finite sample durations');
                 const ms = median(r.samples);
                 milliseconds[index].push(ms);
                 probes.push(...r.controls.flat());
                 samples.push({ block, variant: variants[index].name, medianMilliseconds: ms, ...r });
             }
-            paired.push({ order, milliseconds, host, accepted: Math.max(...probes) / Math.min(...probes) <= 1.5 });
+            const accepted = probes.length === order.length * 4 &&
+                probes.every(value => Number.isFinite(value) && value > 0) && Math.max(...probes) / Math.min(...probes) <= 1.5;
+            paired.push({ order, milliseconds, host, accepted });
             group.comparisons = comparisons(paired);
             save();
             console.error(JSON.stringify({ replication, block, preflightQuiet: host.quiet, siblingBusy: host.chosen.siblingMax, probeAccepted: paired.at(-1).accepted }));

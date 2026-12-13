@@ -82,13 +82,17 @@ child.on('exit', code => { process.exitCode = code ?? 1; });
 });
 
 // Exercise the real driver with deterministic host/child fixtures, not timings.
-for (const scenario of ['initial', 'partial', 'error', 'run', 'pause', 'pause-initial', 'pause-exhausted', 'pause-groups']) {
+for (const scenario of ['record', 'initial', 'partial', 'error', 'run', 'pause', 'pause-initial', 'pause-exhausted', 'pause-groups']) {
   test(`benchmark window ${scenario}: bounded work and preserved results`, { skip: process.platform !== 'linux' }, t => {
-    const root = mkdtempSync(join(tmpdir(), 'grovedom-window-'));
-    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const fixture = mkdtempSync(join(tmpdir(), 'grovedom-window-'));
+    t.after(() => rmSync(fixture, { recursive: true, force: true }));
+    const root = join(fixture, 'bench');
+    fs.mkdirSync(root);
+    fs.symlinkSync(fileURLToPath(new URL('../demo', import.meta.url)), join(fixture, 'demo'), 'dir');
     const out = join(root, 'result.json'), events = join(root, 'events.jsonl');
     const pausing = scenario.startsWith('pause');
     const hostPattern = {
+      record: [false],
       pause: [true, false, true, true],
       'pause-initial': [false, true, true, true],
       'pause-exhausted': [true, true, false, false, false],
@@ -130,12 +134,14 @@ process.on('disconnect', () => process.exit(0));
     const run = spawnSync(process.execPath, [join(root, 'window.mjs'),
       `--manifest=${join(root, 'manifest.json')}`, `--out=${out}`, '--warmups=1',
       ...(pausing ? ['--max-busy-percent=30'] : []),
+      ...(scenario === 'record' ? ['--cycles=3'] : []),
+      ...(['initial', 'partial', 'error'].includes(scenario) ? ['--busy=stop'] : []),
       ...(scenario === 'run' ? ['--busy=run'] : []),
       ...(pausing ? ['--busy=pause', '--max-pauses=2', `--groups=${scenario === 'pause-groups' ? 2 : 1}`] : []),
     ], { encoding: 'utf8', env: mockProcessEnv(), timeout: 10000 });
     assert.ifError(run.error);
     assert.equal(run.signal, null);
-    const complete = ['run', 'pause', 'pause-initial'].includes(scenario);
+    const complete = ['record', 'run', 'pause', 'pause-initial'].includes(scenario);
     assert.equal(run.status, scenario === 'error' ? 1 : complete ? 0 : 2, run.stderr);
     const report = JSON.parse(readFileSync(out, 'utf8'));
     const rows = readFileSync(events, 'utf8').trim().split('\n').map(JSON.parse);
@@ -145,7 +151,17 @@ process.on('disconnect', () => process.exit(0));
     const children = scenario === 'initial' ? 0 : scenario === 'pause-groups' ? 4 : 2;
     assert.equal(rows.filter(row => row.event === 'ready').length, children);
     assert.equal(rows.filter(row => row.event === 'stop').length, children);
-    assert.equal(report.results[0].paired.length, scenario === 'initial' ? 0 : complete || scenario === 'pause-groups' ? 2 : 1);
+    if (scenario === 'record') {
+      assert.equal(report.settings.busy, 'record');
+      assert.equal(rows.filter(row => row.host !== undefined).length, 1);
+      const { paired, comparisons } = report.results[0];
+      assert.equal(paired.length, 6);
+      assert(paired.every(block => !block.host.quiet && block.accepted));
+      assert.deepEqual(paired.map(block => block.order.join('')), ['0110', '1001', '0110', '1001', '0110', '1001']);
+      assert.deepEqual(comparisons[0].rawEvidence, { faster: 0, slower: 0, tied: 6, medianInterval95: [1, 1] });
+    } else {
+      assert.equal(report.results[0].paired.length, scenario === 'initial' ? 0 : complete || scenario === 'pause-groups' ? 2 : 1);
+    }
     assert.equal(report.results[0].complete, complete || scenario === 'pause-groups');
     assert.equal(rows.filter(row => row.event === 'sample').length, report.results.reduce((n, group) => n + group.paired.length, 0) * 4);
     assert.equal(report.pauses.length, pausing ? (['pause', 'pause-initial'].includes(scenario) ? 1 : 2) : 0);
