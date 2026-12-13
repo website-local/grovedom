@@ -10,7 +10,8 @@ and browser timings answer different questions.
 
 | Source and workload | Observation | Limit |
 |---|---|---|
-| [December 12 layout, transport and Lexbor review](history/transport-review.md) | The combined changes sped up the raw walk but slowed Wasm selector rollover. Eleven isolated alternatives and an adapted Lexbor build were screened separately. | None qualified. Ten alternatives and the dependency trial missed a latency limit; the remaining control was unstable. The runtime matches `992cf3a`. |
+| [December 13 selection splice](#selection-splice) | A complete 512-link batch rewrite ran 1.47–1.73× faster than `dbf8f97`, winning 71 of 72 paired blocks. | Synthetic transform that repeatedly calls `splice`. The four general demo workloads never call it. |
+| [December 12 layout, transport and Lexbor review](history/transport-review.md) | The combined changes sped up the raw walk but slowed Wasm selector rollover. Eleven isolated alternatives and an adapted Lexbor build were screened separately. | None qualified. Ten alternatives and the dependency trial missed a latency limit; the remaining control was unstable. |
 | [0.1.4 release CI](#014-reported-ci) | All 16 authored Cheerio comparisons exceeded 3×. | Four synthetic cases; three version comparisons favored 0.1.3. |
 | [0.1.5 class and traversal changes](history/regression-review.md#final-kernel-comparison) | Collection edits and string `closest` reduced repeated work. | Compatible mixed-token edits were 13% slower than the preceding candidate. Compatible HTML120 and SVG300 were 13.5% and 29.5% slower than the original baseline. |
 | [November 26 source, two loaders in one V8 isolate](history/fast-selection.md) | `loadFast` used 53% less time than `load` scanning 1,645 saved links and 17% less on the saved-page transform. | Most of the scan advantage existed before the change. The sitemap was effectively tied; warmed full-crawl ratios varied by order. |
@@ -21,6 +22,51 @@ The November 26 timings predate the final callback and selection fixes. For
 instead of 128, with 64 class reads on both versions; this is an operation
 count, not an elapsed-time result. See [current correctness checks](testing.md#current-qualification)
 and the [consumer evidence by version](integration.md).
+
+## Selection splice
+
+Removing 512 links eight at a time used to copy 16,640 node IDs into 64
+ordinary arrays and convert 16,128 IDs back to typed storage. The baseline
+profile attributed 60 of 118 samples to `splice`. Removing either end now
+uses a view of the original IDs and compacts it when less than half the buffer
+remains in use. Middle edits copy typed spans into a new buffer. This avoids
+both conversions and preserves earlier [selection snapshots](testing.md#december-13-selection-splice).
+
+The timed transform parsed a synthetic page, selected 512 distinct links,
+repeatedly wrapped the result of `remaining.splice(0, 8)`, set `rel="local"`,
+prefixed each URL with `/offline` in an attribute callback, serialized the
+page and disposed the document. Every result matched the expected HTML
+outside the timer. Each batch contained two complete transforms.
+
+| Backend and loader | Baseline / new, nominal 95% bounds | Wins | Baseline first / new first | Identical control | Median batch ms, baseline → new |
+|---|---:|---:|---:|---:|---:|
+| Pooled Wasm `load` | 1.652 [1.265, 1.858] | 18/18 | 1.562 / 1.685 | 1.080 | 4.665 → 2.922 |
+| Pooled Wasm `loadFast` | 1.468 [1.326, 1.943] | 17/18 | 1.475 / 1.447 | 0.974 | 3.948 → 2.706 |
+| Native `load` | 1.610 [1.394, 1.955] | 18/18 | 1.876 / 1.406 | 0.991 | 4.381 → 2.603 |
+| Native `loadFast` | 1.731 [1.470, 1.987] | 18/18 | 1.674 / 1.817 | 0.983 | 4.208 → 2.406 |
+
+On Node 24.18.0, each process used one CPU without waiting for idle time.
+After 12 warmups per variant, 18 mirrored blocks rotated all six orders of
+`dbf8f97`, the change and a separate identical baseline. Each used its own
+JS graph and the same release build for that backend. Ratios are medians
+of paired ratios; above 1 favors the change. All 72 blocks passed the
+independent probe limit (max/min ≤1.5), so raw and filtered results agree.
+Adjacent blocks can be correlated; see [reading noisy pairs](#reading-noisy-pairs).
+
+Five focused workloads also improved across all four configurations
+(351/360 blocks faster, 359/360 passed the probe). Raw medians ranged from
+2.46–2.76× draining the front, 2.46–3.25× draining the tail, 3.40–3.98×
+replacing one of 512 nodes, 1.25–1.44× for four nodes and 3.30–4.89× for
+a singleton. All 20 filtered medians still favored the change.
+
+Instrumentation counted zero `splice` calls in the four general demo
+transforms. All 16 intervals included a tie (288/288 blocks retained).
+The worst observation was native `loadFast` SVG300 at 0.902 [0.766, 1.043],
+or 10.8% more time, with a 0.987 control. The two orders disagreed
+(1.043 / 0.766). A separate check rotated import positions across three
+fresh processes, each with 12 mirrored blocks and five replays per batch.
+The slowdown did not recur (1.042, 1.050, 1.023; all intervals included 1).
+These results support repeated selection edits, not a general DOM speedup.
 
 ## Saved selection membership
 
@@ -99,7 +145,7 @@ eight-node cutoff also had a one-node control outside the 10% limit (1.130).
 SVG does not call the filter directly, and four nodes fall below the larger
 cutoff. These timings failed the acceptance rule without establishing that
 the new branch caused each slowdown.
-See the [checks after rollback](testing.md#december-13-optimization-phase).
+See the [checks after rollback](testing.md#december-13-filtering-and-transfer-rollback).
 
 ## Library experiments, 2026-12-05
 

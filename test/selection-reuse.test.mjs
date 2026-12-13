@@ -3,6 +3,48 @@ import assert from 'node:assert/strict';
 import { load as cheerio } from 'cheerio';
 import { load, loadFast } from '../diagnostics/index.js';
 
+test('splice preserves array bounds, coercion order and snapshots in both selection modes', () => {
+  for (const open of [load, loadFast]) {
+    const $ = open('<i>A</i><i>B</i><i>C</i><i>D</i>');
+    try {
+      const nodes = $('i').get(), [a, b, c, d] = nodes;
+      for (const args of [[], [undefined], [1], [1, undefined], [-2.9, 1.5, a, a],
+        [-Infinity, 2], [Infinity, 5, b], [NaN, -1, d], [2, Infinity], [2 ** 32, 1]]) {
+        const list = $(nodes), snapshot = list.slice(), expected = nodes.slice();
+        assert.deepEqual(list.splice(...args), expected.splice(...args));
+        assert.deepEqual(list.get(), expected);
+        assert.deepEqual(snapshot.get(), nodes);
+      }
+      const list = $(nodes), events = [];
+      const start = { valueOf() { events.push('start'); list.splice(0, 2); return 1; } };
+      const count = { valueOf() { events.push('count'); return 2; } };
+      assert.throws(() => list.splice(start, count, {}), /Expected nodes/);
+      assert.deepEqual(events, []);
+      assert.deepEqual(list.splice(start, count, a), [b, c]);
+      assert.deepEqual(events, ['start', 'count']);
+      assert.deepEqual(list.get(), [a, a, d]);
+      assert.throws(() => list.splice(1n), TypeError);
+      assert.throws(() => list.splice(0, Symbol()), TypeError);
+      assert.deepEqual(list.get(), [a, a, d]);
+    } finally { $.dispose(); }
+  }
+});
+
+test('draining a selection in batches keeps earlier views intact and releases oversized storage', () => {
+  const $ = load('<i></i>'.repeat(256));
+  try {
+    const list = $('i'), nodes = list.get(), middle = list.slice(120, 136);
+    for (let i = 0; i < 15; i++) {
+      assert.deepEqual(list.splice(0, 8), nodes.slice(i * 8, i * 8 + 8));
+      assert.deepEqual(list.splice(-8), nodes.slice(248 - i * 8, 256 - i * 8));
+    }
+    assert.deepEqual(list.get(), nodes.slice(120, 136));
+    assert(list._state.ids.buffer.byteLength <= 2 * list._state.ids.byteLength);
+    list[0] = nodes[0];
+    assert.deepEqual(middle.get(), nodes.slice(120, 136));
+  } finally { $.dispose(); }
+});
+
 test('fast eq retains its member across edits and reads the replacement after splice or merge', () => {
   const $ = loadFast('<main><i title="a"></i><i title="b"></i><option>label</option><input type="checkbox"></main>');
   const rows = $('i'), a = rows.get(0), b = rows.get(1), picked = rows.eq(-1);

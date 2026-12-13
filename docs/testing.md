@@ -20,7 +20,16 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
-### December 13 optimization phase
+### December 13 selection splice
+
+The [typed-ID splice change](benchmarks.md#selection-splice) passed 316
+focused checks per backend on pooled Wasm and native with no skips. The
+[regression cases](../test/selection-reuse.test.mjs) cover argument coercion,
+omitted counts, validation before reentry, snapshots and bounded buffer
+retention. A separate seeded check compared the order and identity of removed
+and retained handles against `Array.splice` over 3,600 edits per backend.
+
+### December 13 filtering and transfer rollback
 
 After rolling back the [filtering and transfer experiments](benchmarks.md#filtering-and-transfer-experiments-2026-12-13),
 the restored source passed 215 focused tests on each of pooled Wasm and

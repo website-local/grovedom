@@ -142,11 +142,32 @@ export function createSelection(context) {
             const record = entry(this);
             if (!arguments.length)
                 return [];
-            const ids = Array.from(record.ids);
-            const removed = arguments.length === 1 ? ids.splice(start) : ids.splice(start, deleteCount, ...inputIds(record.state, items));
-            alive(record.state);
-            record.ids = Uint32Array.from(ids);
-            for (let i = 0, length = removed.length; i < length; i++) removed[i] = wrap(record.state, removed[i]);
+            // Validate insertions first. Coercing the indices can change this
+            // selection or dispose its owner, so keep the original membership.
+            const { state, ids } = record;
+            const added = items.length ? inputIds(state, items) : empty;
+            const offset = Math.trunc(start) || 0;
+            const first = offset < 0 ? Math.max(ids.length + offset, 0) : Math.min(offset, ids.length);
+            const available = ids.length - first;
+            const count = arguments.length === 1 ? available : Math.min(available, Math.max(0, Math.trunc(deleteCount) || 0));
+            alive(state);
+            const end = first + count;
+            if (!first && end === ids.length) {
+                record.ids = added;
+            } else if (!added.length && (!first || end === ids.length)) {
+                // Draining either end in batches shares immutable IDs. Compact
+                // at half capacity so a short tail cannot pin a large buffer.
+                const remaining = first ? ids.subarray(0, first) : ids.subarray(end);
+                record.ids = remaining.byteLength * 2 < ids.buffer.byteLength ? remaining.slice() : remaining;
+            } else {
+                const next = new Uint32Array(ids.length - count + added.length);
+                if (first) next.set(ids.subarray(0, first));
+                if (added.length) next.set(added, first);
+                if (end < ids.length) next.set(ids.subarray(end), first + added.length);
+                record.ids = next;
+            }
+            const removed = new Array(count);
+            for (let i = 0; i < count; i++) removed[i] = wrap(state, ids[first + i]);
             return removed;
         }
         find(selector) {
