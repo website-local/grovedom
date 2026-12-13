@@ -2,6 +2,7 @@ import { performance } from 'node:perf_hooks';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import assert from 'node:assert/strict';
 const facade = await import(process.env.GROVEDOM_PROCESS_ENTRY);
 const { load } = facade;
 const config = JSON.parse(process.env.GROVEDOM_PROCESS_CONFIG);
@@ -17,18 +18,23 @@ const corpus = inputs.map(({ source, scenario }) => ({ id: scenario.id,
 const expected = [];
 for (const { source, replay, scenario } of inputs)
     expected.push(config.consumer ? await replay(source, scenario) : replay(load, source));
-const invoke = config.consumer ? async () => {
-    let length = 0;
-    for (const { source, replay, scenario } of inputs)
-        length += (await replay(source, scenario)).length;
-    return length;
-} : () => {
-    let length = 0;
-    for (const { source, replay } of inputs)
-        length += replay(load, source).length;
-    return length;
-};
 let consumed = 0;
+async function replayBatch(iterations) {
+    let elapsed = 0;
+    for (let i = 0; i < iterations; i++) {
+        for (let index = 0; index < inputs.length; index++) {
+            const { source, replay, scenario } = inputs[index];
+            const start = performance.now();
+            const output = config.consumer ? await replay(source, scenario) : replay(load, source);
+            elapsed += performance.now() - start;
+            // Check each page before the next one can replace or reuse its output.
+            if (output !== expected[index])
+                assert.deepEqual(output, expected[index], `${scenario.id}: replay output changed`);
+            consumed += output.length;
+        }
+    }
+    return elapsed / iterations;
+}
 let probeSink = 0;
 function probeWork() {
     let value = probeSink;
@@ -48,7 +54,7 @@ async function warmup() {
     // sampling. Otherwise the first sample changes async-hook resource shapes.
     for (let i = 0; i < config.warmups; i++) {
         await new Promise(setImmediate);
-        consumed += config.consumer ? await invoke() : invoke();
+        await replayBatch(1);
     }
     for (let i = 0; i < 30; i++) probe();
 }
@@ -57,10 +63,7 @@ async function measure() {
     for (let batch = 0; batch < config.batches; batch++) {
         await new Promise(setImmediate);
         const before = probe();
-        const start = performance.now();
-        for (let i = 0; i < config.iterations; i++)
-            consumed += config.consumer ? await invoke() : invoke();
-        samples.push((performance.now() - start) / config.iterations);
+        samples.push(await replayBatch(config.iterations));
         controls.push([before, probe()]);
     }
     return { samples, controls, consumed, probeSink };

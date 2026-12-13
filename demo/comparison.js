@@ -76,28 +76,47 @@ export async function compare(variants, { durationMs, now = () => performance.no
     new Set(names.map(pair => JSON.stringify(pair))).size !== names.length)
     throw new Error('Nonempty, unique pairs of distinct known variants required');
   const pairs = names.map(pair => pair.map(name => byName.get(name)));
+  // Only explicitly matched, identical graphs can share a mode's replays.
+  // A plain control remains an independent reference.
+  const replicas = new Map();
+  for (const variant of variants) {
+    if (variant.replicaOf === undefined) continue;
+    const primary = byName.get(variant.replicaOf);
+    if (!variant.control || !primary || primary.control || replicas.has(primary) ||
+        !pairs.some(([a, b]) => a === primary && b === variant))
+      throw new Error('Expected one matching control pair per replicated mode');
+    replicas.set(primary, variant);
+  }
   const start = now(), deadline = start + durationMs;
   const inputs = selectedCases.map(c => ({ ...c, source: caseSource(c) }));
   for (const input of inputs) {
-    input.expected = caseReplay(variants[0].load, input.source, input);
     for (let i = 0; i < warmups; i++) for (const variant of variants) {
       if (now() >= deadline) throw new Error('Budget exhausted during warmup');
-      if (caseReplay(variant.load, input.source, input) !== input.expected)
+      const output = caseReplay(variant.load, input.source, input);
+      if (i === 0 && variant === variants[0]) input.expected = output;
+      else if (output !== input.expected)
         throw new Error(`${variant.name}: ${input.id} output mismatch; timing cancelled`);
       await yieldControl();
     }
   }
   // Warm the independent CPU probe as in the local short paired harness.
   for (let i = 0; i < 30; i++) { if (now() >= deadline) throw new Error('Budget exhausted during probe warmup'); probe(); }
-  const panels = inputs.flatMap(input => pairs.map(pair => ({
-    input, pair, blocks: [],
-  })));
+  const panels = inputs.flatMap(input => pairs.map((pair, index) => {
+    // Keep direct controls fixed. In every other block each mode's two
+    // graphs run one half apiece, including the compatible/fast comparison.
+    const alternate = pair[1].control ? pair : pair.map(v => replicas.get(v) ?? v);
+    return { input, pair, alternate, index, blocks: [] };
+  }));
   let round = 0, stopped = false;
   while (!stopped && now() < deadline) {
     for (let p = 0; p < panels.length; p++) {
       const panel = panels[(p + round) % panels.length];
-      const { pair } = panel, milliseconds = [[], []], probes = [];
+      const { pair, alternate } = panel, milliseconds = [[], []], probes = [];
       const block = { round, order: round % 2 ? 'BAAB/ABBA' : 'ABBA/BAAB', milliseconds, probes, complete: false, accepted: false };
+      // Rotate graph order independently of the alternating ABBA lead.
+      const alternateFirst = (panel.index + Math.floor(round / 2)) % 2 === 1;
+      const halves = alternateFirst ? [alternate, pair] : [pair, alternate];
+      if (replicas.size) block.graphs = halves.map(row => row.map(v => v.name));
       for (let half = 0; half < 2 && !stopped; half++) {
         await yieldControl();
         if (now() >= deadline) { stopped = true; break; }
@@ -105,14 +124,15 @@ export async function compare(variants, { durationMs, now = () => performance.no
         const order = (round + half) % 2 ? [1, 0, 0, 1] : [0, 1, 1, 0];
         for (const index of order) {
           if (now() >= deadline) { stopped = true; break; }
+          const variant = halves[half][index];
           const outputs = [];
           const begin = now();
-          for (let i = 0; i < iterations; i++) outputs.push(caseReplay(pair[index].load, panel.input.source, panel.input));
+          for (let i = 0; i < iterations; i++) outputs.push(caseReplay(variant.load, panel.input.source, panel.input));
           const elapsed = (now() - begin) / iterations;
           if (!Number.isFinite(elapsed) || elapsed <= 0) throw new Error('Positive finite sample duration required');
           milliseconds[index].push(elapsed);
           if (outputs.some(output => output !== panel.input.expected))
-            throw new Error(`${pair[index].name}: ${panel.input.id} output changed during timing`);
+            throw new Error(`${variant.name}: ${panel.input.id} output changed during timing`);
           probes.push(probe());
         }
       }

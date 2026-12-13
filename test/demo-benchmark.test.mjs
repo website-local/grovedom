@@ -78,7 +78,8 @@ test('shared deadline retains incomplete blocks and balances both opposite-order
   assert(blocks.some(b => !b.complete));
   assert.equal(blocks[0].order, 'ABBA/BAAB');
   assert.equal(blocks[1].order, 'BAAB/ABBA');
-  assert.deepEqual(calls.slice(3, 19), [...'ABBABAABBAABABBA']);
+  assert.deepEqual(calls.slice(0, 2), ['A', 'B']);
+  assert.deepEqual(calls.slice(2, 18), [...'ABBABAABBAABABBA']);
   assert.equal(result.results[0].raw.blocks, blocks.filter(b => b.complete).length);
 });
 
@@ -212,6 +213,43 @@ test('multiple current modes keep matching controls, direct ratios and one deadl
   ]);
   assert(result.results.every(row => row.raw.blocks >= 3));
   assert(result.results.some(row => row.blocks.some(block => !block.complete)));
+});
+
+test('CI graph pairs share every complete workload evenly and keep controls independent', async () => {
+  const calls = [];
+  const variant = (name, replicaOf) => ({
+    name, replicaOf, control: replicaOf !== undefined,
+    load(source) { calls.push(name); return load(source); },
+  });
+  const variants = [variant('A'), variant('B'), variant('R'), variant('C'), variant('S'),
+    variant('a', 'A'), variant('b', 'B')];
+  const pairs = [['A', 'R'], ['A', 'C'], ['A', 'S'], ['A', 'a'],
+    ['B', 'R'], ['B', 'C'], ['B', 'S'], ['B', 'b'], ['B', 'A']];
+  const replaysPerRound = pairs.length * 8 * 2;
+  const result = await compare(variants, { pairs, warmups: 1, iterations: 2,
+    selectedCases: [{ id: 'tiny', rows: 1 }], durationMs: variants.length + 4 * replaysPerRound,
+    now: () => calls.length, probe: () => 1 });
+  assert.equal(result.completeRounds, 4);
+  assert.deepEqual(calls.slice(0, variants.length), variants.map(v => v.name));
+  for (let round = 0; round < 4; round++) {
+    const start = variants.length + round * replaysPerRound;
+    const replays = calls.slice(start, start + replaysPerRound);
+    for (const name of ['A', 'B', 'a', 'b']) assert.equal(replays.filter(v => v === name).length, 24);
+    for (const name of ['R', 'C', 'S']) assert.equal(replays.filter(v => v === name).length, 16);
+    for (let p = 0; p < pairs.length; p++) {
+      const row = result.results[(p + round) % pairs.length], block = row.blocks[round];
+      const [first, second] = block.graphs;
+      if (row.control) {
+        assert.deepEqual(first, [row.current, row.reference]);
+        assert.deepEqual(second, first);
+      }
+      const expected = block.order.split('/').flatMap((half, i) =>
+        Array.from(half, letter => block.graphs[i][letter === 'A' ? 0 : 1].repeat(2)));
+      assert.equal(replays.slice(p * 16, p * 16 + 16).join(''), expected.join(''));
+    }
+  }
+  const direct = result.results.at(-1).blocks;
+  assert.deepEqual(direct.map(b => b.graphs[0]), [['B', 'A'], ['B', 'A'], ['b', 'a'], ['b', 'a']]);
 });
 
 for (const pairs of [[], [['A', 'unknown']], [['A', 'A']], [['A', 'B'], ['A', 'B']], [['A']]])

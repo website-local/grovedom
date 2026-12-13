@@ -18,7 +18,7 @@ const variants = [];
 for (const config of manifest.variants) {
   Object.assign(process.env, config.env);
   const facade = await import(pathToFileURL(config.entry).href);
-  if (config.options !== undefined) facade.init(config.options);
+  if (config.options !== undefined) await facade.init(config.options);
   const { load } = facade;
   variants.push({ name: config.name, load });
 }
@@ -32,12 +32,18 @@ const quantile = (values, fraction) => {
 
 let consumed = 0;
 const probe = createProbe(() => performance.now());
-function measure(load, source) {
-  const start = performance.now();
-  for (let i = 0; i < iterations; i++) consumed += replay(load, source).length;
-  const elapsed = (performance.now() - start) / iterations;
+function measure(variant, source, expected, id) {
+  // Check each result outside its timer without retaining a batch of pages.
+  let elapsed = 0;
+  for (let i = 0; i < iterations; i++) {
+    const start = performance.now();
+    const output = replay(variant.load, source);
+    elapsed += performance.now() - start;
+    if (output !== expected) throw new Error(`${id}: ${variant.name} output changed during timing`);
+    consumed += output.length;
+  }
   if (!Number.isFinite(elapsed) || elapsed <= 0) throw new Error('Positive finite sample duration required');
-  return elapsed;
+  return elapsed / iterations;
 }
 function summarize(blocks) {
   if (!blocks.length) return null;
@@ -57,8 +63,12 @@ function summarize(blocks) {
 const results = [];
 for (const { id, source } of corpus) {
   const expected = replay(variants[0].load, source);
-  for (const variant of variants) assert.equal(replay(variant.load, source), expected, `${id}: ${variant.name}`);
-  for (let i = 0; i < 200; i++) for (const variant of variants) consumed += replay(variant.load, source).length;
+  assert.equal(replay(variants[1].load, source), expected, `${id}: ${variants[1].name}`);
+  for (let i = 0; i < 200; i++) for (const variant of variants) {
+    const output = replay(variant.load, source);
+    if (output !== expected) throw new Error(`${id}: ${variant.name} output changed during warmup`);
+    consumed += output.length;
+  }
   for (let i = 0; i < 30; i++) probe();
   const calibration = Array.from({ length: 31 }, probe);
   // Compare probes within a block, not against an absolute calibration cutoff:
@@ -73,7 +83,7 @@ for (const { id, source } of corpus) {
       const order = (round + half) % 2 ? [1, 0, 0, 1] : [0, 1, 1, 0];
       controls.push(probe());
       for (const index of order) {
-        milliseconds[index].push(measure(variants[index].load, source));
+        milliseconds[index].push(measure(variants[index], source, expected, id));
         controls.push(probe());
       }
     }

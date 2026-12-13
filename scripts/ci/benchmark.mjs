@@ -54,8 +54,8 @@ const result = await compare([
   { name: 'current Wasm fast', mode: 'fast', load: fastApi.loadFast },
   { name: 'released Wasm', load: releasedApi.load },
   { name: 'Cheerio default', load: cheerio.load }, { name: 'Cheerio htmlparser2', load: slim.load },
-  { name: 'identical Wasm control', load: controlApi.load, control: true },
-  { name: 'identical fast Wasm control', load: fastControlApi.loadFast, control: true },
+  { name: 'identical Wasm control', load: controlApi.load, control: true, replicaOf: 'current Wasm' },
+  { name: 'identical fast Wasm control', load: fastControlApi.loadFast, control: true, replicaOf: 'current Wasm fast' },
 ], { durationMs, pairs: [
   ...['released Wasm', 'Cheerio default', 'Cheerio htmlparser2', 'identical Wasm control']
     .map(reference => ['current Wasm', reference]),
@@ -68,10 +68,13 @@ const report = { schema: 2, commit: manifest.commit, metadata, runtime: process.
   elapsedSinceFirstStepMs: Date.now() - start, ...result };
 writeFileSync(join(out, 'result.json'), JSON.stringify(report, null, 2) + '\n');
 let summary = `## Wasm benchmark\n\nCurrent ${metadata.current.version}; latest published ${metadata.released.version}; Cheerio ${metadata.cheerio.version}. Pooled heaps, shared browser workload. Compatible load() and fast loadFast() use separate module graphs in one process.\n\n`;
-summary += '| Case | Current mode | Reference/current (paired) | Raw | Probe-filtered | Kept/complete blocks |\n| --- | --- | --- | ---: | ---: | ---: |\n';
-for (const row of result.results)
-  summary += `| ${row.case} | ${row.mode} | ${row.reference} | ${row.raw.pairedSpeedup?.toFixed(3) ?? 'n/a'}× | ${row.filtered.pairedSpeedup?.toFixed(3) ?? 'n/a'}× | ${row.filtered.blocks}/${row.raw.blocks} |\n`;
-summary += '\nBalanced ABBA/BAAB blocks; ratios above one favor the current mode shown. The current Wasm reference in fast rows measures compatible/fast directly. Independent CPU-probe max/min ≤1.5 retains whole blocks. All raw/incomplete blocks are preserved. Each mode has an identical-code control with separate feedback and heaps; ratios are never normalized by controls. Setup, both modes and all cases share one ~2 minute job budget. Exact outputs are checked on every replay. Shared-host timings are diagnostic, not a regression/adoption gate.\n';
+summary += '| Case | Current mode | Reference/current (paired) | Raw | Probe-filtered | Filtered 95% bounds | Kept/complete blocks |\n| --- | --- | --- | ---: | ---: | ---: | ---: |\n';
+const ratio = value => value == null ? 'n/a' : value.toFixed(3) + '×';
+for (const row of result.results) {
+  const bounds = row.filtered.medianInterval95?.map(ratio).join(' – ') ?? 'n/a';
+  summary += `| ${row.case} | ${row.mode} | ${row.reference} | ${ratio(row.raw.pairedSpeedup)} | ${ratio(row.filtered.pairedSpeedup)} | ${bounds} | ${row.filtered.blocks}/${row.raw.blocks} |\n`;
+}
+summary += '\nRatios above one favor the current mode. The current Wasm reference in fast rows measures compatible/fast directly. Each mode splits ordinary blocks between two identical graphs with separate feedback and heaps. Control rows compare those graphs directly. Ratios are never normalized. Independent CPU-probe max/min ≤1.5 retains whole ABBA/BAAB blocks. Nominal sign-test bounds require six retained blocks. Adjacent blocks can be correlated. A range spanning one leaves the direction unresolved. All raw and incomplete blocks are preserved. Setup, both modes and all cases share one ~2 minute budget. Every replay is checked. Shared-host timings are diagnostic.\n';
 writeFileSync(join(out, 'summary.md'), summary);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
 assert(result.sufficient, 'Fewer than three complete paired blocks per comparison fit in the job budget');

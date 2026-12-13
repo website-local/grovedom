@@ -44,7 +44,7 @@ run.addEventListener('click', async () => {
   try {
     await yieldToBrowser();
     const report = await compare([{ name: 'GroveDOM Wasm', load }, ...references,
-      { name: 'identical Wasm control', load: controlLoad, control: true }],
+      { name: 'identical Wasm control', load: controlLoad, control: true, replicaOf: 'GroveDOM Wasm' }],
       { durationMs: 30000, yieldControl: yieldToBrowser });
     results.textContent = report.results.map(row =>
       `${row.case}: ${row.reference}/GroveDOM\n  Paired raw ${row.raw.pairedSpeedup?.toFixed(2) ?? 'n/a'}×; probe-filtered ${row.filtered.pairedSpeedup?.toFixed(2) ?? 'n/a'}× (${row.filtered.blocks}/${row.raw.blocks} blocks retained)`

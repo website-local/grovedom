@@ -29,7 +29,12 @@ if (!Number.isInteger(groups) || groups < 1 || groups > 3)
 if (!Number.isInteger(warmups) || warmups < 1 || warmups > 100 ||
     !Number.isInteger(iterations) || iterations < 1 || iterations > 8)
     throw new Error('Short screens allow up to 100 warmups and eight replays per batch.');
-const variants = manifest.variants, n = variants.length, reps = groups, blocks = n * cycles, results = [];
+const variants = manifest.variants;
+if (!Array.isArray(variants) || variants.length < 2 ||
+    variants.some(v => typeof v?.name !== 'string' || !v.name.trim()) ||
+    new Set(variants.map(v => v.name)).size !== variants.length)
+    throw new Error('Expected at least two uniquely named variants.');
+const n = variants.length, blocks = n * cycles, results = [];
 const pauses = [];
 let expected, inputs, stopped = null;
 function message(child) { return new Promise((resolve, reject) => { function end(code) { reject(Error('Child exited ' + code)); } child.once('exit', end); child.once('error', reject); child.once('message', m => { child.off('exit', end); child.off('error', reject); resolve(m); }); }); }
@@ -49,7 +54,7 @@ const hostPolicy = {
 };
 function report() {
     return {
-        scope: 'Separate persistent processes. Two batches per sample, milliseconds per preloaded corpus replay including disposal. IPC, setup and warmups excluded. Rotate and mirror variants in each block; rotate/reverse imports. Ratios above one favor the candidate.',
+        scope: 'Separate persistent processes. Two batches per sample. Sum page times for each preloaded corpus replay in milliseconds, including disposal. Verification, IPC, setup and warmups excluded. Rotate and mirror variants in each block and vary import order. Ratios above one favor the candidate.',
         settings: { groups, cycles, blocks, warmups, batches: 2, iterations, busy, maxPauses, maxBusyPercent },
         node: process.versions.node,
         variants: variants.map(v => v.name),
@@ -78,7 +83,7 @@ async function hostCheck(location) {
     }
     return host;
 }
-for (let replication = 0; replication < reps; replication++) {
+for (let replication = 0; replication < groups; replication++) {
     const children = [], samples = [], paired = [], initialHost = await hostCheck({ replication, stage: 'initial' });
     const group = { replication, initialHost, paired, samples, comparisons: [], complete: false };
     results.push(group);
@@ -87,9 +92,10 @@ for (let replication = 0; replication < reps; replication++) {
         break;
     }
     try {
-        let imports = variants.map((_, i) => (i + replication) % n);
-        if (replication % 2)
-            imports.reverse();
+        // Start each group with a different variant. Reversing a rotated
+        // two-variant list would otherwise put the baseline first every time.
+        const imports = variants.map((_, i) => (replication + i) % n);
+        group.imports = imports;
         for (const index of imports) {
             const v = variants[index], env = { ...process.env, ...v.env, GROVEDOM_PROCESS_ENTRY: pathToFileURL(v.entry).href, GROVEDOM_REPLAY_ENTRY: v.entry, GROVEDOM_PROCESS_FIXTURE: pathToFileURL(manifest.workload ?? process.cwd() + '/test/fixtures.mjs').href, GROVEDOM_PROCESS_CONFIG: JSON.stringify({ rows: 120, batches: 2, iterations, warmups, consumer: manifest.consumer, corpus: manifest.corpus, options: v.options }) };
             const child = fork(new URL('./window-child.mjs', import.meta.url), [], { env, stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
@@ -119,7 +125,10 @@ for (let replication = 0; replication < reps; replication++) {
             if (busy !== 'record') {
                 for (const child of children) pin(child, host.chosen.cpu);
             }
-            const forward = variants.map((_, i) => (i + block + replication) % n), order = [...forward, ...forward.toReversed()], milliseconds = variants.map(() => []), probes = [];
+            const forward = variants.map((_, i) => (i + block + replication) % n);
+            const order = [...forward, ...forward.toReversed()];
+            const milliseconds = variants.map(() => []), probes = [];
+            let completeProbes = true;
             for (const index of order) {
                 const pending = message(children[index]);
                 children[index].send('sample');
@@ -129,10 +138,13 @@ for (let replication = 0; replication < reps; replication++) {
                     'Expected two positive finite sample durations');
                 const ms = median(r.samples);
                 milliseconds[index].push(ms);
-                probes.push(...r.controls.flat());
+                if (Array.isArray(r.controls) && r.controls.length === 2 &&
+                    r.controls.every(pair => Array.isArray(pair) && pair.length === 2))
+                    probes.push(...r.controls.flat());
+                else completeProbes = false;
                 samples.push({ block, variant: variants[index].name, medianMilliseconds: ms, ...r });
             }
-            const accepted = probes.length === order.length * 4 &&
+            const accepted = completeProbes &&
                 probes.every(value => Number.isFinite(value) && value > 0) && Math.max(...probes) / Math.min(...probes) <= 1.5;
             paired.push({ order, milliseconds, host, accepted });
             group.comparisons = comparisons(paired);

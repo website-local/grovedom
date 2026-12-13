@@ -39,13 +39,13 @@ test('benchmark child warms through sample scheduling and keeps batches intact',
   writeFileSync(join(root, 'entry.mjs'), 'export function load() {}');
   writeFileSync(join(root, 'workload.mjs'), `
 import { appendFileSync } from 'node:fs';
-let turn = 0;
+let turn = 0, calls = 0;
 function tick() { turn++; setImmediate(tick); }
 setImmediate(tick);
 export function page() { return 'input'; }
 export async function replay() {
   appendFileSync(${JSON.stringify(events)}, JSON.stringify({turn})+'\\n');
-  return 'ok';
+  return ++calls === Number(process.env.CHANGE_REPLAY) ? 'no' : 'ok';
 }
 `);
   const child = new URL('../bench/window-child.mjs', import.meta.url).href;
@@ -79,6 +79,39 @@ child.on('exit', code => { process.exitCode = code ?? 1; });
   assert.equal(report.consumed, 12);
   assert.equal(report.samples.length, 2);
   assert.equal(report.controls.length, 2);
+  // Only the first replay of the first timed batch differs, at the same length.
+  const drift = spawnSync(process.execPath, [join(root, 'driver.mjs')],
+    { encoding: 'utf8', env: mockProcessEnv({ CHANGE_REPLAY: '4' }), timeout: 10000 });
+  assert.ifError(drift.error);
+  assert.equal(drift.status, 1);
+  assert.match(drift.stderr, /fixture: replay output changed/);
+});
+
+test('short comparison awaits initialization and rejects drift within a timed batch', t => {
+  const root = mkdtempSync(join(tmpdir(), 'grovedom-short-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const workload = join(root, 'fixture.mjs'), manifest = join(root, 'manifest.json');
+  writeFileSync(workload, "export function page() { return 'page'; } export function replay(load) { return load(); }");
+  const variants = ['baseline', 'candidate'].map(name => {
+    const entry = join(root, name + '.mjs');
+    writeFileSync(entry, `
+let ready = false, calls = 0;
+export async function init() { await new Promise(setImmediate); ready = true; }
+export function load() {
+  if (!ready) throw new Error('Not initialized');
+  return ++calls === 202 && '${name}' === 'candidate' ? 'no' : 'ok';
+}
+`);
+    return { name, entry, options: {} };
+  });
+  writeFileSync(manifest, JSON.stringify({ workload, variants }));
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL('../bench/short.mjs', import.meta.url))], {
+    encoding: 'utf8', timeout: 10000, env: mockProcessEnv({ GROVEDOM_AB_MANIFEST: manifest,
+      GROVEDOM_BENCH_ROUNDS: '1', GROVEDOM_BENCH_ITERATIONS: '2' }),
+  });
+  assert.ifError(run.error);
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /candidate output changed during timing/);
 });
 
 // Exercise the real driver with deterministic host/child fixtures, not timings.
@@ -120,10 +153,21 @@ export async function checkHost(options) {
 import { appendFileSync } from 'node:fs';
 const log = event => appendFileSync(${JSON.stringify(events)}, JSON.stringify({event,pid:process.pid})+'\\n');
 log('ready');
+let samples = 0;
 process.send({kind:'ready',expected:['same output'],corpus:[{id:'fixture'}]});
 process.on('message', message => {
   if (message === 'stop') { log('stop'); process.exit(0); }
-  if (message === 'sample') { log('sample'); process.send({kind:'sample',samples:[1,1],controls:[[1,1],[1,1]]}); }
+  if (message === 'sample') {
+    log('sample');
+    const controls = [[1,1],[1,1]];
+    // The first block still has 16 probes in total despite malformed samples.
+    if (${JSON.stringify(scenario)} === 'record') {
+      samples++;
+      if (samples === 1) controls[0].pop();
+      if (samples === 2) controls[0].push(1);
+    }
+    process.send({kind:'sample',samples:[1,1],controls});
+  }
 });
 process.on('disconnect', () => process.exit(0));
 `);
@@ -156,9 +200,11 @@ process.on('disconnect', () => process.exit(0));
       assert.equal(rows.filter(row => row.host !== undefined).length, 1);
       const { paired, comparisons } = report.results[0];
       assert.equal(paired.length, 6);
-      assert(paired.every(block => !block.host.quiet && block.accepted));
+      assert(paired.every(block => !block.host.quiet));
+      assert.deepEqual(paired.map(block => block.accepted), [false, true, true, true, true, true]);
       assert.deepEqual(paired.map(block => block.order.join('')), ['0110', '1001', '0110', '1001', '0110', '1001']);
       assert.deepEqual(comparisons[0].rawEvidence, { faster: 0, slower: 0, tied: 6, medianInterval95: [1, 1] });
+      assert.deepEqual(comparisons[0].filteredEvidence, { faster: 0, slower: 0, tied: 5, medianInterval95: null });
     } else {
       assert.equal(report.results[0].paired.length, scenario === 'initial' ? 0 : complete || scenario === 'pause-groups' ? 2 : 1);
     }
@@ -175,6 +221,7 @@ process.on('disconnect', () => process.exit(0));
     }
     if (scenario === 'pause-groups') {
       assert.equal(report.results.length, 2);
+      assert.deepEqual(report.results.map(group => group.imports), [[0, 1], [1, 0]]);
       assert.equal(report.results[1].paired.length, 0);
       assert.equal(report.results[1].complete, false);
       assert.equal(report.stopped.replication, 1);
