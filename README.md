@@ -108,6 +108,9 @@ and disposal. Published 0.1.4 has not been qualified for the current MDN consume
 When checking one link against a saved selection from the same document,
 use `saved.is(links.eq(i))`. This [membership check](docs/benchmarks.md#saved-selection-membership)
 avoids building a new set of saved IDs for each link.
+When you can keep the original selection intact, [process batches with
+`links.slice(i, i + size)`](docs/benchmarks.md#batching-with-the-existing-api)
+to avoid repeatedly copying the remaining links with `splice()`.
 
 ## Development
 

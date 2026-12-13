@@ -10,7 +10,7 @@ and browser timings answer different questions.
 
 | Source and workload | Observation | Limit |
 |---|---|---|
-| [December 13 selection splice](#selection-splice) | A complete 512-link batch rewrite ran 1.47–1.73× faster than `dbf8f97`, winning 71 of 72 paired blocks. | Synthetic transform that repeatedly calls `splice`. The four general demo workloads never call it. |
+| [December 13 selection splice](#selection-splice) | Reverted the typed implementation after two correctness failures. On the restored library, processing slices ran 1.72–1.90× as fast as draining a 512-link selection. | The caller must be able to keep the original selection intact. The four general demo workloads never call `splice`. |
 | [December 12 layout, transport and Lexbor review](history/transport-review.md) | The combined changes sped up the raw walk but slowed Wasm selector rollover. Eleven isolated alternatives and an adapted Lexbor build were screened separately. | None qualified. Ten alternatives and the dependency trial missed a latency limit; the remaining control was unstable. |
 | [0.1.4 release CI](#014-reported-ci) | All 16 authored Cheerio comparisons exceeded 3×. | Four synthetic cases; three version comparisons favored 0.1.3. |
 | [0.1.5 class and traversal changes](history/regression-review.md#final-kernel-comparison) | Collection edits and string `closest` reduced repeated work. | Compatible mixed-token edits were 13% slower than the preceding candidate. Compatible HTML120 and SVG300 were 13.5% and 29.5% slower than the original baseline. |
@@ -29,9 +29,10 @@ The multi-root containment and simple-compound `has()` change from `17d3efb`
 was reverted in `716c12c`. A follow-up Wasm CI comparison raised concerns:
 compared with the earlier `992cf3a` report, the reported
 `released Wasm/current` median moved from 1.067× to 1.006× for compatible
-SVG300 (about 6.1% more current time), from 1.050× to 1.022× for compatible
-articles600 (about 2.7% more), and from 0.999× to 0.976× for fast SVG300
-(about 2.4% more). Other cases moved in both directions.
+SVG300, from 1.050× to 1.022× for compatible articles600, and from 0.999×
+to 0.976× for fast SVG300. These would imply 6.1%, 2.7% and 2.4% more
+current time **if the reference times were constant**. Other cases moved
+in both directions.
 
 These were separate runs against the same released-Wasm reference, not a
 direct `992cf3a`-versus-`17d3efb` pair. The identical-code control medians also
@@ -44,12 +45,53 @@ This is not evidence that the remaining library has no room to improve.
 
 ## Selection splice
 
-Removing 512 links eight at a time used to copy 16,640 node IDs into 64
-ordinary arrays and convert 16,128 IDs back to typed storage. The baseline
-profile attributed 60 of 118 samples to `splice`. Removing either end now
-uses a view of the original IDs and compacts it when less than half the buffer
-remains in use. Middle edits copy typed spans into a new buffer. This avoids
-both conversions and preserves earlier [selection snapshots](testing.md#december-13-selection-splice).
+**The runtime matches `992cf3a` again.** The typed implementation in
+`e7cc736` could lose a returned node to an inherited array setter. It could
+also invoke a typed-array species getter after checking that the document
+was live. A getter that disposed the document left the method wrapping IDs
+for a dead owner. Both cases have [regression tests](testing.md#december-13-selection-splice).
+
+### Batching with the existing API
+
+Removing 512 links eight at a time copies 16,640 IDs into 64 ordinary arrays
+and converts 16,128 IDs back to typed storage. When the caller only needs
+to process the batches in order, it can avoid both conversions.
+
+```js
+const links = $('a');
+for (let i = 0; i < links.length; i += 8) {
+  links.slice(i, i + 8)
+    .attr('rel', 'local')
+    .attr('href', (_, href) => '/offline' + href);
+}
+```
+
+This leaves `links` intact and `.end()` on each slice returns `links`.
+Keep `splice` if the caller needs a shrinking list or an array of removed
+nodes. The two loops produced identical HTML, callback order and within-batch
+indices for 0, 1, 7, 8, 9, 511, 512 and 513 links.
+
+For 512 links, the slice loop won all 72 mirrored blocks on the restored
+runtime. Each process ran 12 warmups per variant and 18 blocks rotating all
+six orders of the two loops and a second copy of the splice loop. Each
+variant used an independent JS graph. Each batch ran two complete transforms
+from parsing through disposal. We checked exact HTML after each batch.
+Independent probes before, between and after the halves kept 71/72 blocks
+at max/min ≤1.5. The spread in identical controls limits the precision.
+
+| Backend and loader | Splice / slice, raw [nominal 95% bounds] | Filtered | Splice first / slice first | Splice / identical | Median batch ms, splice → slice |
+|---|---:|---:|---:|---:|---:|
+| Pooled Wasm `load` | 1.720 [1.545, 2.027] | 1.775 | 1.665 / 1.775 | 0.923 | 6.501 → 3.956 |
+| Pooled Wasm `loadFast` | 1.830 [1.691, 2.084] | 1.830 | 1.833 / 1.828 | 1.108 | 3.835 → 1.972 |
+| Native `load` | 1.834 [1.600, 1.980] | 1.834 | 1.853 / 1.815 | 0.982 | 4.086 → 2.189 |
+| Native `loadFast` | 1.901 [1.538, 2.104] | 1.901 | 1.875 / 1.915 | 0.940 | 3.984 → 2.440 |
+
+### Withdrawn typed implementation
+
+The original profile attributed 60 of 118 samples to `splice`. The trial
+used views for removals at either end, compacted a view below half capacity
+and copied typed spans for middle edits. The following results describe
+that withdrawn implementation.
 
 The timed transform parsed a synthetic page, selected 512 distinct links,
 repeatedly wrapped the result of `remaining.splice(0, 8)`, set `rel="local"`,
@@ -85,7 +127,35 @@ or 10.8% more time, with a 0.987 control. The two orders disagreed
 (1.043 / 0.766). A separate check rotated import positions across three
 fresh processes, each with 12 mirrored blocks and five replays per batch.
 The slowdown did not recur (1.042, 1.050, 1.023; all intervals included 1).
-These results support repeated selection edits, not a general DOM speedup.
+The four demo cases provided no evidence of a general DOM speedup.
+
+### Review of the repair
+
+The first attempt guarded writes to inherited numeric properties. It still
+permitted the disposal hook. Fast Wasm articles600 measured 0.936× against
+`992cf3a` and fast native articles600 measured 0.812× against `14535ec`.
+We kept that screen separate from the repair that addressed both bugs.
+
+The second attempt also constructed views without invoking species getters.
+We compared it with `992cf3a`, `14535ec` and an identical copy of `14535ec`
+in independent graphs. Four fresh processes rotated import positions for
+each backend, loader and workload group. The five focused cases had 16
+mirrored blocks each and the four demo cases had 32 each. The probe kept
+823/832 blocks without an idle-host requirement.
+
+- The rewrite still won 62/64 blocks against `992cf3a` (raw 1.536–1.880×).
+  Removing all 512 nodes at once took 3.5–7.2% more time than `14535ec`
+  across the four configurations. All four intervals included a tie.
+- Compatible Wasm articles600 measured 0.931× [0.893, 1.037] against
+  `992cf3a` in 32/32 retained blocks. All four process medians fell below
+  one (0.938, 0.931, 0.957, 0.964). The ratio against `14535ec` was
+  1.002× with a 1.021× identical control. Fast native SVG300 measured
+  0.974× against `992cf3a` and 0.918× against `14535ec`.
+
+The demo timings leave causality unresolved. The observed compatible Wasm
+median exceeded the earlier 5% time allowance, and the original optimization
+had two reproducible bugs. We discarded both repairs and restored the original
+array algorithm, giving up the repeated-splice gain.
 
 ## Saved selection membership
 
@@ -255,17 +325,29 @@ queries, callbacks, edits, traversal, serialization and disposal.
 | Warmup and samples | Twenty replay warmups, 30 probe warmups; two replays per sample | Same paired comparison implementation |
 | Output | Every replay verified outside the timer | Every replay verified outside the timer |
 
-Each block keeps opposite-order halves together. Identical-Wasm controls have
-separate heaps and byte-identical copies of the **complete JS graph**; copying and
-initialization occur outside timing. CI also uses separate complete graphs for
-the two current modes to avoid mixing their facade feedback. All variants still
-run in one process; this is not an isolated-process mode comparison. Ordinary GC
-and compilation effects remain.
+The first warmup establishes the expected output. Each mode has two
+byte-identical copies of the **complete JS graph** with separate heaps and
+feedback. Setup stays outside timing. Ordinary comparisons use one copy per
+half of a mirrored block. The graph leading the block rotates independently
+of the ABBA/BAAB order. Direct control rows compare the two fixed copies.
+The JSON records graph names for both halves in `block.graphs`. All variants
+share one process, so GC and compilation can still affect the ratios.
+
+In the three supplied December reports, all 24 filtered identical-code
+medians favored the primary graph. With the old schedule each current graph
+ran 40 timed replays per case per complete CI round, compared with eight
+for its identical control. The revised schedule gives each copy 24, with
+16 each for the release and both Cheerio parsers. It preserves the total
+work per round. The old counts show unequal exposure, but do not establish
+how much of the difference came from warmup, compilation or scheduling.
+Compare commits under the same schedule.
 
 Keep all raw and incomplete blocks. Filtering accepts only complete blocks with
 positive finite probe readings and independent max/min ≤1.5. Invalid case labels
 or nonpositive/nonfinite durations fail. Report paired medians, order breakdowns,
-retained counts and controls; require three complete blocks per pair/case.
+retained counts and controls. CI requires three complete blocks per pair
+and case. Its summary also shows [nominal 95% bounds](#reading-noisy-pairs)
+for the filtered medians when at least six blocks remain.
 There is no control normalization or CI speed threshold. Reports include package
 versions, Wasm hashes and the resolved lockfile.
 
@@ -322,6 +404,12 @@ Both compared identical code.
 
 ## Harnesses
 
+The local window and short runners check every warmup and timed output
+against the initial output, including changes that preserve the string
+length. They time each page through disposal, then verify it before starting
+the next page to avoid holding a batch of outputs. Earlier timings used
+one timer per batch. Keep the two protocols separate.
+
 - `bench/window.mjs`: default `--busy=record` samples activity once per group,
   pins every variant to the same CPU and runs regardless of load. Set
   `--cycles=1..6` up front (default one; six rotations with two variants give
@@ -329,7 +417,9 @@ Both compared identical code.
   batch. The 15% threshold (`--max-busy-percent=0..100`) is informational by
   default. Explicit `--busy=stop`, `--busy=pause --max-pauses=3` and
   `--busy=run` retain the stop, bounded pause and retry policies. Completed
-  blocks save atomically; busy stops exit 2.
+  blocks save atomically. Busy stops exit 2. Each group records the rotated
+  import order, including alternating starts for two variants. Malformed
+  probe pairs exclude a block from filtered results while preserving it raw.
 - `bench/phase-profile.mjs`, `bench/consumer-profile.mjs` and `bench/fragment-profile.mjs`
   attribute work. Native ticks are reference-clock ticks, not retired core cycles.
 - `bench/run.mjs`, `bench/process.mjs` and `bench/short.mjs` cover authored and

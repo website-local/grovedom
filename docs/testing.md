@@ -22,12 +22,31 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ### December 13 selection splice
 
-The [typed-ID splice change](benchmarks.md#selection-splice) passed 316
-focused checks per backend on pooled Wasm and native with no skips. The
-[regression cases](../test/selection-reuse.test.mjs) cover argument coercion,
-omitted counts, validation before reentry, snapshots and bounded buffer
-retention. A separate seeded check compared the order and identity of removed
-and retained handles against `Array.splice` over 3,600 edits per backend.
+The [typed-ID splice trial](benchmarks.md#selection-splice) passed the original
+316 focused checks and 3,600 seeded edits per backend. Two new
+[regression cases](../test/selection-reuse.test.mjs) exposed lost array entries
+with inherited setters and a disposal hook during typed-array slicing.
+Both loaders now use the `992cf3a` implementation again. Tests also cover
+argument coercion, omitted counts, validation order, snapshots and bounded
+buffer retention.
+
+After restoration, all 93 test files ran in bounded groups on Node 24.18.0
+using rebuilt release artifacts and Lexbor `f4cbbcd`. Each backend ran
+3,009 cases. Pooled Wasm passed 2,958 with 51 skips and native passed 2,946
+with 63 skips. Neither had failures or cancellations. The four files covering
+selection reuse, byte input, read optimizations and transfers also passed
+with global heaps (96 passed, one skip) and document heaps (97 passed).
+The combined document-heap run hit the 192 MiB sampled RSS stop. Running
+the four files separately kept the same limit and peaked at 131,684 KiB.
+Both the standard and fallback browser-module sandboxes passed their release
+contracts and 810 conformance cases each, with 35 skips each.
+
+The benchmark tests cover equal exposure of identical graphs, complete
+and interrupted blocks, probe shape, import order, async initialization and
+output changes within a batch. An offline CI simulation verified all 36
+rows, including eight controls and the summary bounds, using reduced inputs,
+a deterministic clock and the local build in both package slots. This checks
+reporting only. Hosted CI and actual browsers were not rerun for this review.
 
 ### December 13 filtering and transfer rollback
 

@@ -37,6 +37,10 @@ The December 13 selection-containment trial was reverted after a later Wasm
 comparison raised an unresolved ordinary-workload regression concern. The
 reports were not a direct commit-to-commit comparison; see the
 [rollback evidence](benchmarks.md#reverted-selection-containment-trial-2026-12-13).
+The [typed splice change](benchmarks.md#selection-splice) was also reverted
+after two correctness failures and inconclusive repair timings. The library
+source and Lexbor pin match `992cf3a`. For fixed batches that leave the
+original selection intact, the existing `slice` API avoids repeated copies.
 
 The [selection and namespace review](history/selection-and-namespace-reuse.md)
 records rejected buffer, serialization and traversal changes, including the
