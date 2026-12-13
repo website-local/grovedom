@@ -105,6 +105,10 @@ also show near ties and slower cases. Measure your complete workload against
 the fastest compatible Cheerio configuration, including load, callbacks, serialization
 and disposal. Published 0.1.4 has not been qualified for the current MDN consumer.
 
+When checking one link against a saved selection from the same document,
+use `saved.is(links.eq(i))`. This [membership check](docs/benchmarks.md#saved-selection-membership)
+avoids building a new set of saved IDs for each link.
+
 ## Development
 
 Start with [build and test setup](docs/prototype.md). The

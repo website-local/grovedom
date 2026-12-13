@@ -22,6 +22,46 @@ instead of 128, with 64 class reads on both versions; this is an operation
 count, not an elapsed-time result. See [current correctness checks](testing.md#current-qualification)
 and the [consumer evidence by version](integration.md).
 
+## Saved selection membership
+
+For two live selections from the same document, put the singleton on the
+right: `saved.is(links.eq(i))`. GroveDOM scans the saved IDs directly for
+one ID. The opposite order, `links.eq(i).is(saved)`, builds a set every
+time if `saved` contains multiple nodes. This advice concerns node identity;
+it does not apply to CSS strings or callbacks.
+
+On December 13, a page with 512 links alternating between local and unmarked
+links produced 256 matches. With the singleton on the left, the loop built
+512 sets from 131,072 IDs. Reversing the operands on the unchanged library
+gave these elapsed-time ratios (original / reversed):
+
+| Backend | `load` | `loadFast` |
+|---|---:|---:|
+| Pooled Wasm | 9.89× | 14.98× |
+| Native | 13.84× | 18.96× |
+
+Each replay parsed the page, selected all links and `.local`, checked
+membership at each index, collected matching indices and disposed the
+document. We verified the exact ordered indices outside the timer. After
+12 warmups per order, all 12 alternating ABBA/BAAB blocks per configuration
+favored reversal on Node 24.18.0. This synthetic loop repeatedly checks a
+large selection; the ratios do not predict a general page speedup.
+
+We also tried making the library handle either order automatically. The
+first singleton shortcut had a noisy general panel (HTML600 1.001 raw,
+0.942 after probe filtering; multi-node unchanged control 1.142).
+Subsequent focused checks used 24 short mirrored blocks per case, rotating
+the baseline, candidate and unchanged copy through all six orders. We used
+elapsed time because the host often reported zero thread CPU time. We
+required control drift within 10% and allowed the control's median absolute
+time deviation up to 5%. Indexing the smaller selection, moving that work
+into a helper, scanning up to four IDs, using `indexOf` and comparing two
+singleton IDs directly each missed at least one check. For example, the
+smaller-set variant took 4.1% longer on fast Wasm with the singleton on
+the right (2.0% control noise). The direct comparison had unstable native
+controls. We kept no runtime changes. The restored selection suites passed
+150 tests per backend.
+
 ## Library experiments, 2026-12-05
 
 The [four selector experiments](history/library-experiments.md) produced large
