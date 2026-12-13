@@ -140,3 +140,62 @@ fast rewrite. That check kept 213/224 blocks, controls 0.849–1.225. A separate
 hash index against the combined diff cut plan comparisons from 826 to 26
 but measured 0.955 / 0.923 on Wasm rollover (controls 0.926 / 0.912; 92/96
 blocks kept). None of these comparisons establishes a general speedup.
+
+## December 13 follow-up
+
+We fetched the 145 commits from the pin through `a3ef349`. Two source
+bisects found different boundaries:
+
+- [8aaabd7](https://github.com/lexbor/lexbor/commit/8aaabd76b9531c2cfa309e84815a218390bdb9ee)
+  (104) removes `static` from a token callback declaration. The Cheerio
+  hook needs one context line changed. This is a patch failure, not an XML
+  failure. Upstream [f48fe72](https://github.com/lexbor/lexbor/commit/f48fe72b262209ade1735e97b07e024b5fb1f2a8)
+  already guards foreign text, so a bump past it can retire that patch.
+- [cbe77ce](https://github.com/lexbor/lexbor/commit/cbe77cede0f0bf4a72194f2310028fa95d0fa7aa)
+  (137) clears the qualified name. Applying its only production change to
+  its parent took `xml.test.mjs` from 14 passes to eight passes and six
+  failures. The parent, `3d31a87`, requires no XML adaptation.
+
+We screened selected revisions against a freshly built pin. Timing is not
+monotonic; the bisects locate source changes, not a guaranteed fastest commit.
+Each revision below passed 1,756 selected Wasm tests with 49 skips. We ran
+the imported suite separately because running it in the same process left
+live bytes at two XML assertions on **both** the pin and candidate. Native
+also passed the split suite at `3d31a87`.
+
+| Commits past pin | Revision | Selected paired results (candidate / unchanged control) |
+| ---: | --- | --- |
+| 1 | `730b667` | Paragraphs 0.915 / 0.978; sitemap 0.922 / 0.987 |
+| 4 | `f6c1d06` | HTML600 0.912 / 0.956 |
+| 22 | `69b6b9a` | Rollover 0.868 / 0.974 |
+| 68 | `fee6564` | Rollover 0.928 / 0.922 (filtered 0.914 / 0.922) |
+| 103 | `db86778` | Rollover 0.876 / 0.933; SVG 0.874 / 1.025 |
+| 136 | `3d31a87` | Native rollover 0.947 / 0.967; native SVG 0.941 / 0.975; native paragraphs 1.270 / 0.979 |
+
+Across the dependency and form screens, 707 of 744 blocks passed the CPU
+probe. Ratios are baseline time divided by arm time, raw unless specified. We used
+the six-block gate above, pinning each window to the CPU with the most idle
+time over the preceding second. Each block paired ABBA with BAAB, alternating
+which came first. The panels used the four demo transforms, 40 selectors
+twice over 64 paragraphs, and 500 repetitions of a paragraph followed by a
+block. Outputs matched before timing. Results are pooled Wasm `load` unless
+marked otherwise. Today's baseline Wasm was 845,487 bytes, not byte-identical
+to the previous build; we did not pool measurements across days.
+
+At `3d31a87`, both Wasm loaders passed with the redundant foreign-text
+patch still applied (872,391 bytes). Filtered fast rollover was close to
+the limit at 0.952. Native without that patch missed two limits even
+excluding sitemap, whose control was unstable (0.865). We stopped there;
+these are distinct builds, not a comparison of the patch itself.
+
+### Form serialization
+
+A form with 100 groups of a named input, disabled input, checked checkbox
+and textarea produced 300 values, 701 tag reads, 1,600 attribute reads and
+401 cached wrappers. Reading ordinary controls by ID while keeping the
+existing select logic measured 1.496 on the full mixed transform. Unchanged
+controls on select-only and small forms were 0.905 and 0.902, outside the
+10% time limit. Expanding forms directly into IDs also avoided all 401
+wrappers and measured 1.760, but only three mixed candidate blocks passed
+the probe. SVG measured 0.937 / 0.989 and several controls were unstable.
+Neither screen qualifies a change. Keep the existing facade and pin.
