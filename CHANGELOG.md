@@ -2,9 +2,6 @@
 
 ## 0.1.5 (unreleased)
 
-- Speed up selection `splice()` by keeping node IDs in typed arrays.
-  Removing batches from either end no longer copies every remaining ID
-  on each call. Earlier selections and returned node handles stay valid.
 - Named attribute reads on nonempty `loadFast()` selections from `eq(i)` use
   the captured node ID directly. They still observe pending writes. Replacing
   selection members with `splice` or `merge` changes subsequent reads.

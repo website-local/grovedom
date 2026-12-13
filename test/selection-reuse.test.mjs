@@ -30,6 +30,53 @@ test('splice preserves array bounds, coercion order and snapshots in both select
   }
 });
 
+test('splice creates own array entries even with inherited numeric properties', () => {
+  for (const open of [load, loadFast]) {
+    const $ = open('<i>A</i><i>B</i><i>C</i>');
+    try {
+      const list = $('i'), [a, b, c] = list.get();
+      const prior = Object.getOwnPropertyDescriptor(Array.prototype, '1');
+      let removed, setters = 0;
+      try {
+        Object.defineProperty(Array.prototype, '1', { configurable: true, set() { setters++; } });
+        removed = list.splice(0, 2);
+      } finally {
+        if (prior) Object.defineProperty(Array.prototype, '1', prior);
+        else delete Array.prototype[1];
+      }
+      assert.equal(setters, 0);
+      assert.deepEqual(removed, [a, b]);
+      assert.deepEqual(list.get(), [c]);
+    } finally { $.dispose(); }
+  }
+});
+
+test('splice does not call typed-array species hooks after validating the owner', () => {
+  for (const open of [load, loadFast]) {
+    for (const [start, count] of [[0, 1], [0, 3], [1, 2], [3, 1]]) {
+      const $ = open('<i>A</i><i>B</i><i>C</i><i>D</i>');
+      try {
+        const list = $('i'), expected = list.get();
+        const prior = Object.getOwnPropertyDescriptor(Uint32Array, Symbol.species);
+        const index = { valueOf() {
+          Object.defineProperty(Uint32Array, Symbol.species, {
+            configurable: true, get() { $.dispose(); return Uint32Array; },
+          });
+          return start;
+        } };
+        let removed;
+        try { removed = list.splice(index, count); }
+        finally {
+          if (prior) Object.defineProperty(Uint32Array, Symbol.species, prior);
+          else delete Uint32Array[Symbol.species];
+        }
+        assert.deepEqual(removed, expected.splice(start, count));
+        assert.deepEqual(list.get(), expected);
+      } finally { $.dispose(); }
+    }
+  }
+});
+
 test('draining a selection in batches keeps earlier views intact and releases oversized storage', () => {
   const $ = load('<i></i>'.repeat(256));
   try {
