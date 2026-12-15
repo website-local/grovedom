@@ -1,7 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { load } from '../diagnostics/index.js';
+import { load, loadFast } from '../diagnostics/index.js';
 import { load as cheerio } from 'cheerio';
+
+for (const open of [load, loadFast]) {
+  test(`${open.name} orders dense sibling unions and preserves partial scans on fallback`, () => {
+    const $ = open('<main>' + '<i></i> '.repeat(200) + '</main><aside><b></b></aside>');
+    try {
+      const children = $('main').contents().get();
+      const items = $('i').get(), other = $('b').get(0);
+      const reversed = items.slice(0, 80).reverse();
+      const sameNodes = (actual, expected) => {
+        assert.equal(actual.length, expected.length);
+        expected.forEach((node, i) => assert.equal(actual.get(i), node));
+      };
+      sameNodes($(reversed).add(reversed), items.slice(0, 80));
+      sameNodes($(children.slice(0, 33).reverse()).add(children[0]), children.slice(0, 33));
+      sameNodes($(reversed).add(items[199]), [...items.slice(0, 80), items[199]]);
+      sameNodes($(reversed).add([other, items[80]]), [...items.slice(0, 81), other]);
+      $(items[10]).remove();
+      sameNodes($(reversed).add(items[80]), [...items.slice(0, 10), ...items.slice(11, 81), items[10]]);
+      $('main').prepend(items[10]);
+      sameNodes($(reversed).add(items[80]), [items[10], ...items.slice(0, 10), ...items.slice(11, 81)]);
+    } finally { $.dispose(); }
+  });
+}
 
 for (const xml of [false, true]) {
   for (const execution of ['buffered', 'direct']) {

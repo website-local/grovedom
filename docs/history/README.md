@@ -8,6 +8,7 @@ timing scope before carrying a result forward.
 
 | Question | Record |
 |---|---|
+| Where did the December 15 review find a measurable gain? | [Sibling ordering and live attributes](sibling-order.md) |
 | What does a document reserve, and which operations cross the binding? | [Document layout, bytecode and transport review](transport-review.md) |
 | Which techniques from similar libraries survived experiments? | [December 5 selector experiments and discard decisions](library-experiments.md) |
 | What did the 0.1.5 profile find, and what needed repair? | [Original candidate and offline replay](usage-profile.md); [class and traversal regression review](regression-review.md) |

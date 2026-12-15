@@ -2,6 +2,11 @@
 
 ## 0.1.5 (unreleased)
 
+- Order dense sibling selections such as `odds.add(evens)` in a bounded
+  walk. Sparse and mixed-parent selections retain the general tree sort.
+- Share live attribute proxy methods across nodes. Inherited properties no
+  longer supply node attributes, override text edits, redirect selectors or
+  let disposal clear another object's selector map.
 - Named attribute reads on nonempty `loadFast()` selections from `eq(i)` use
   the captured node ID directly. They still observe pending writes. Replacing
   selection members with `splice` or `merge` changes subsequent reads.

@@ -10,6 +10,7 @@ and browser timings answer different questions.
 
 | Source and workload | Observation | Limit |
 |---|---|---|
+| [December 15 sibling ordering and live attributes](history/sibling-order.md) | A 1,024-link union and rewrite ran 8.38–9.79× as fast on Wasm and 1.62–1.66× on native. | All 288 wide blocks favored the change. The slowest ordinary median was Wasm `load` HTML600, 3.8% more time; smaller regressions remain possible. |
 | [December 13 selection splice](#selection-splice) | Reverted the typed implementation after two correctness failures. On the restored library, processing slices ran 1.72–1.90× as fast as draining a 512-link selection. | The caller must be able to keep the original selection intact. The four general demo workloads never call `splice`. |
 | [December 12 layout, transport and Lexbor review](history/transport-review.md) | The combined changes sped up the raw walk but slowed Wasm selector rollover. Eleven isolated alternatives and an adapted Lexbor build were screened separately. | None qualified. Ten alternatives and the dependency trial missed a latency limit; the remaining control was unstable. |
 | [0.1.4 release CI](#014-reported-ci) | All 16 authored Cheerio comparisons exceeded 3×. | Four synthetic cases; three version comparisons favored 0.1.3. |
@@ -45,7 +46,7 @@ This is not evidence that the remaining library has no room to improve.
 
 ## Selection splice
 
-**The runtime matches `992cf3a` again.** The typed implementation in
+**Selection splice matches `992cf3a` again.** The typed implementation in
 `e7cc736` could lose a returned node to an inherited array setter. It could
 also invoke a typed-array species getter after checking that the document
 was live. A getter that disposed the document left the method wrapping IDs

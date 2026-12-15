@@ -103,6 +103,36 @@ static int gd_insert(gd_document *doc, lxb_dom_node_t *target, lxb_dom_node_t *c
     return !collect || gd_collect(child, 0, doc) == LXB_STATUS_OK;
 }
 
+/* For dense sibling unions, comparing pairs repeatedly walks the same list.
+ * Link marked IDs backwards in tree order. Keep the original results intact
+ * until we know they all belong to this list; the general sort resets order. */
+static int gd_order_siblings(gd_document *doc) {
+    size_t count = doc->result_count;
+    if (count < 2) return 1;
+    lxb_dom_node_t *parent = doc->nodes[doc->results[0]].node->parent;
+    if (!parent || doc->nodes[doc->results[count - 1]].node->parent != parent) return 0;
+
+    size_t found = 0, skipped = 0;
+    uint32_t last = 0;
+    for (lxb_dom_node_t *node = parent->first_child; node; node = node->next) {
+        uint32_t id = (uint32_t) (uintptr_t) node->user;
+        if (!id || doc->nodes[id].mark != doc->mark) {
+            if (++skipped > count) return 0;
+            continue;
+        }
+        doc->nodes[id].order = last;
+        last = id;
+        if (++found == count) {
+            while (found) {
+                doc->results[--found] = last;
+                last = doc->nodes[last].order;
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int gd_order_compare(const void *left, const void *right) {
     uint32_t a_id = *(const uint32_t *) left, b_id = *(const uint32_t *) right;
     lxb_dom_node_t *a = gd_active->nodes[a_id].node, *b = gd_active->nodes[b_id].node;
@@ -227,9 +257,9 @@ const gd_result *gk_edit(gd_document *doc, uint32_t operation, const uint32_t *i
             if (gd_collect(node, 0, doc) != LXB_STATUS_OK) goto failed;
         }
         if (operation == 13) {
-            int scoped_order = other_count ? gd_order_scoped(doc, other, other_count) : 0;
-            if (scoped_order < 0) goto failed;
-            if (!scoped_order) {
+            int ordered = other_count ? gd_order_scoped(doc, other, other_count) : gd_order_siblings(doc);
+            if (ordered < 0) goto failed;
+            if (!ordered) {
                 /* Group disconnected roots by first occurrence. A consistent root
                  * rank keeps the comparator transitive; connected nodes use tree
                  * order. No extra allocation or node IDs are needed for sorting. */

@@ -139,6 +139,47 @@ test('fast eq ignores inherited read-only record fields during capture and repla
   } finally { $.dispose(); }
 });
 
+for (const open of [load, loadFast]) {
+  test(`${open.name} keeps node attributes and text edits independent of inherited cache values`, () => {
+    const $ = open('<i title="own">before</i>');
+    const element = $('i').get(0), text = element.firstChild;
+    const attribs = Object.getOwnPropertyDescriptor(Object.prototype, 'attribs');
+    const dataType = Object.getOwnPropertyDescriptor(Object.prototype, 'dataType');
+    try {
+      Object.defineProperties(Object.prototype, {
+        attribs: { value: { title: 'inherited' }, configurable: true },
+        dataType: { value: 1, configurable: true },
+      });
+      text.data = 'after';
+      assert.equal(element.attribs.title, 'own');
+      assert.equal($('i').text(), 'after');
+    } finally {
+      if (attribs) Object.defineProperty(Object.prototype, 'attribs', attribs);
+      else delete Object.prototype.attribs;
+      if (dataType) Object.defineProperty(Object.prototype, 'dataType', dataType);
+      else delete Object.prototype.dataType;
+      $.dispose();
+    }
+  });
+
+  test(`${open.name} does not consult or clear an inherited selector cache`, () => {
+    const previous = Object.getOwnPropertyDescriptor(Object.prototype, 'selectorAliases');
+    const inherited = new Map([['i:contains(A)', 'b']]);
+    try {
+      Object.defineProperty(Object.prototype, 'selectorAliases', { value: inherited, configurable: true });
+      const $ = open('<i>A</i><b>B</b>');
+      let selected;
+      try { selected = $('i:contains(A)').text(); }
+      finally { $.dispose(); }
+      assert.equal(selected, 'A');
+      assert.equal(inherited.get('i:contains(A)'), 'b');
+    } finally {
+      if (previous) Object.defineProperty(Object.prototype, 'selectorAliases', previous);
+      else delete Object.prototype.selectorAliases;
+    }
+  });
+}
+
 test('attribute reads on ordinary selections ignore inherited IDs', () => {
   for (const loader of [load, loadFast]) {
     const $ = loader('<i title="a"></i><i title="b"></i>');

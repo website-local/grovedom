@@ -1,10 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load as cheerio } from 'cheerio';
-import { load } from '../diagnostics/index.js';
+import { load, loadFast } from '../diagnostics/index.js';
 import { kernel } from '../diagnostics/kernel.js';
 import { createFacade } from '../src/facade/document.js';
 import { decodeInput } from '../src/wasm/node.js';
+
+for (const open of [load, loadFast]) {
+  for (const execution of ['buffered', 'direct']) {
+    test(`attribute callbacks distinguish absent values from non-elements (${open.name}, ${execution})`, () => {
+      const $ = open('<main>text<i></i><!--skip--><b title=""></b></main>', { execution });
+      try {
+        const [text, i, comment, b] = $('main').contents().get();
+        const visits = [];
+        $([text, i, comment, b, i]).attr('title', function (index, old) {
+          visits.push([index, old]);
+          return String(index);
+        });
+        assert.deepEqual(visits, [[1, undefined], [3, ''], [4, '1']]);
+        assert.equal($(i).attr('title'), '4');
+        assert.equal($(text).attr('title'), undefined);
+        assert.equal($(comment).attr('title'), undefined);
+      } finally { $.dispose(); }
+    });
+  }
+}
 
 for (const xml of [false, true]) for (const execution of ['buffered', 'direct']) {
   const options = { xml, execution }, label = `xml=${xml}, ${execution}`;

@@ -33,13 +33,18 @@ changing the shared runtime. Caller batching, early tag checks, streaming
 deferred until a profile shows enough work to justify them. Live hooks can
 change subsequent DOM reads: preserve their order.
 
+The [December 15 review](history/sibling-order.md) kept bounded ordering of
+dense sibling unions, shared attribute proxy methods and fixes for inherited
+cache values. The large gain concerns a wide `.add()` rewrite. General page
+timings still include slower medians, especially HTML600 on Wasm.
+
 The December 13 selection-containment trial was reverted after a later Wasm
 comparison raised an unresolved ordinary-workload regression concern. The
 reports were not a direct commit-to-commit comparison; see the
 [rollback evidence](benchmarks.md#reverted-selection-containment-trial-2026-12-13).
 The [typed splice change](benchmarks.md#selection-splice) was also reverted
-after two correctness failures and inconclusive repair timings. The library
-source and Lexbor pin match `992cf3a`. For fixed batches that leave the
+after two correctness failures and inconclusive repair timings. Those paths
+and the Lexbor pin still match `992cf3a`. For fixed batches that leave the
 original selection intact, the existing `slice` API avoids repeated copies.
 
 The [selection and namespace review](history/selection-and-namespace-reuse.md)

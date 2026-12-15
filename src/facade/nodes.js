@@ -79,11 +79,45 @@ export function createNodes(kernel, operations, isSelection, selection) {
             }
         });
     }
+    // Share the traps across nodes. Each proxy retains only its node record.
+    class AttributeHandler {
+        record;
+        constructor(record) { this.record = record; }
+        get(_, name) {
+            const { state, id } = this.record;
+            return typeof name === 'string' ? liveAttribute(state, id, name) : undefined;
+        }
+        set(_, name, value) {
+            enqueue(this.record.state, nodeIds(this.record), 1, String(name), String(value));
+            return true;
+        }
+        deleteProperty(_, name) {
+            enqueue(this.record.state, nodeIds(this.record), 2, String(name));
+            return true;
+        }
+        has(_, name) {
+            const { state, id } = this.record;
+            return liveAttribute(state, id, String(name)) !== undefined;
+        }
+        ownKeys() {
+            const { state, id } = this.record;
+            const value = attributes(state, id);
+            state.attributeSnapshot = { id, value };
+            return Object.keys(value);
+        }
+        getOwnPropertyDescriptor(_, name) {
+            const { state, id } = this.record;
+            const value = liveAttribute(state, id, String(name));
+            return value === undefined ? undefined : { configurable: true, enumerable: true, writable: true, value };
+        }
+    }
     class NodeHandle {
         // Keep the shared state/ids fields in the same order as selection
         // records. These direct properties are unsupported internals. Materialize
         // a stable array only when an API needs one.
-        constructor(state, id) { this._state = { state, ids: null, id }; }
+        constructor(state, id) {
+            this._state = { state, ids: null, id, dataType: undefined, attribs: null };
+        }
         get name() { const { state, id } = this._state; return read(state, id, 5); }
         get type() {
             const { state, id } = this._state;
@@ -142,18 +176,7 @@ export function createNodes(kernel, operations, isSelection, selection) {
                 if (read(state, id, 6) !== 1)
                     return undefined;
                 if (!data.attribs)
-                    data.attribs = new Proxy({}, {
-                        get: (_, name) => typeof name === 'string' ? liveAttribute(state, id, name) : undefined,
-                        set: (_, name, value) => { enqueue(state, nodeIds(data), 1, String(name), String(value)); return true; },
-                        deleteProperty: (_, name) => { enqueue(state, nodeIds(data), 2, String(name)); return true; },
-                        has: (_, name) => liveAttribute(state, id, String(name)) !== undefined,
-                        ownKeys: () => {
-                            const value = attributes(state, id);
-                            state.attributeSnapshot = { id, value };
-                            return Object.keys(value);
-                        },
-                        getOwnPropertyDescriptor: (_, name) => { const value = liveAttribute(state, id, String(name)); return value === undefined ? undefined : { configurable: true, enumerable: true, writable: true, value }; },
-                    });
+                    data.attribs = new Proxy({}, new AttributeHandler(data));
                 return data.attribs;
             } },
     });

@@ -20,6 +20,22 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
+### December 15 sibling ordering and live attributes
+
+The [review](history/sibling-order.md) added checks for dense, sparse,
+disconnected and reordered siblings, mixed text and element callbacks, and
+inherited node and selector cache values. The four inheritance cases failed
+on the previous Wasm build. The final 93 files ran in bounded groups on
+Node 24.18.0 with rebuilt release artifacts. Of 3,019 cases per backend,
+pooled Wasm passed 2,968 with 51 skips and native passed 2,956 with 63
+skips. Neither had failures or cancellations.
+
+Each backend also completed 200 seeded fuzz cases (400 executions, seed
+1738742569), with zero live documents and zero live bytes at exit. Normal
+and fallback portable module sandboxes each passed 810 cases with 35
+skips. These local checks do not cover hosted CI, actual browsers or a
+published-package consumer replay.
+
 ### December 13 selection splice
 
 The [typed-ID splice trial](benchmarks.md#selection-splice) passed the original

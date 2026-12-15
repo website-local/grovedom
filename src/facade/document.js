@@ -112,6 +112,7 @@ export function createFacade(kernel, decodeInput) {
             words: null, payload: null, wordLength: 0, byteLength: 0,
             usedWords: null, usedPayload: null, callbackIds: null,
             containsIds: null, attributeSnapshot: null, treeVersion: 0,
+            selectorAliases: null, api: $,
         };
         // Resource fields are mutable from construction, including the null value
         // used at disposal. The owner alone records whether the document is live.
@@ -152,7 +153,6 @@ export function createFacade(kernel, decodeInput) {
                 : isSelection(context) ? context : roots;
             return selection(state, query(state, input, roots), previous);
         }
-        state.api = $;
         $.prototype = Selection.prototype;
         $.root = () => { alive(state); return selection(state, rootIds); };
         $.html = (input, options) => {
