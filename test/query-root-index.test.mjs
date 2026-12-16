@@ -15,6 +15,10 @@ for (const open of [load, loadFast]) {
         expected.forEach((node, i) => assert.equal(actual.get(i), node));
       };
       sameNodes($(reversed).add(reversed), items.slice(0, 80));
+      const middle = children.slice(180, 220);
+      sameNodes($(middle[20]).add(middle.slice().reverse()), middle);
+      sameNodes($(middle[20]).add([...middle, children[250]]), [...middle, children[250]]);
+      sameNodes($(children.at(-1)).add(children.slice(-40)), children.slice(-40));
       sameNodes($(children.slice(0, 33).reverse()).add(children[0]), children.slice(0, 33));
       sameNodes($(reversed).add(items[199]), [...items.slice(0, 80), items[199]]);
       sameNodes($(reversed).add([other, items[80]]), [...items.slice(0, 81), other]);

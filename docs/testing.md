@@ -36,6 +36,11 @@ and fallback portable module sandboxes each passed 810 cases with 35
 skips. These local checks do not cover hosted CI, actual browsers or a
 published-package consumer replay.
 
+The December 16 dense-run follow-up added middle, gap-fallback and end-of-list
+ordering cases. The rebuilt artifacts again passed all 3,019 suite cases per
+backend with the same skip counts and no failures. Four thousand seeded union
+comparisons per backend also matched after moves and removals.
+
 ### December 13 selection splice
 
 The [typed-ID splice trial](benchmarks.md#selection-splice) passed the original

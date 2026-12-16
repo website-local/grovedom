@@ -127,3 +127,68 @@ Beyond the [full suites](../testing.md#december-15-sibling-ordering-and-live-att
 4,000 generated unions per backend matched the original identity and order
 after moves and removals, across HTML/XML, both loaders and both execution
 modes. No downstream adoption or dependency change was tested.
+
+## December 16 follow-up: dense middle runs
+
+The earlier wide rewrite profile attributed 839 of 1,000 CPU samples to
+`gd_order_compare`, which repeatedly chased sibling links. This follow-up
+targets a different shape: all selected nodes form one contiguous run after a
+large unselected prefix. Once the bounded scan crosses more misses than the
+result count before its first match, a cold helper checks the adjacent marks,
+walks back to the run start and verifies the complete run before rewriting the
+existing result array. A sparse selection with no marked neighbor falls
+through to the general sort. No node slot, temporary buffer, JS/Wasm boundary
+call or command ABI was added. The helper is kept after the existing hot
+functions; the Wasm and native artifacts grew by 520 and 472 bytes from
+`1ae2ad9`.
+
+The new test covers a reversed middle run, a run plus a separated node, and a
+run at the end of its parent. The focused facade tests passed 27/27 per
+backend. Four thousand seeded ordering comparisons per backend matched the
+previous artifact through HTML/XML, both loaders, direct/buffered execution,
+moves and removals. The full 93-file suite passed 3,019 cases on each backend:
+pooled Wasm 2,968 passed / 51 skipped, native 2,956 / 63, with no failures.
+
+For performance, six arms compared `3764dc5`, `1ae2ad9`, the follow-up and an
+identical copy of each. Each backend/loader used six fresh processes and 48
+paired blocks per workload. The harness admitted 24 processes after 161 load
+samples; sibling activity was 6–15%. The probe retained 1,148 of 1,152 rows.
+Ratios below are current-head time / follow-up time, with nominal 95% bounds;
+above one favors the follow-up.
+
+| Workload | Wasm `load` | Wasm `loadFast` | Native `load` | Native `loadFast` |
+|---|---:|---:|---:|---:|
+| Contiguous middle run | 3.247 [3.135, 3.413] | 3.322 [3.046, 3.619] | 1.535 [1.473, 1.637] | 1.659 [1.536, 1.700] |
+| Sitemap600 | 0.999 [0.945, 1.076] | 1.018 [0.977, 1.059] | 0.988 [0.958, 1.025] | 1.026 [0.981, 1.063] |
+
+The other ordinary cases had medians from 0.959 to 1.041 and intervals that
+included one. The worst point estimates were 4.3% more time for Wasm `load`
+prefix and 3.0% more for Wasm `loadFast` holes; neither crossed the 5% gate.
+The checker found no current-head regression threshold misses. However, the
+Wasm `loadFast` small-selection candidate-copy control differed by more than
+10%, so that lane is inconclusive. The Wasm `loadFast` holes comparison also
+missed the 5% gate against the older `3764dc5` baseline; it was within the
+gate against `1ae2ad9`. These adverse observations rule out a claim of exact
+parity or a general speedup.
+
+An 80-transform V8 trace for each backend and loader showed normal tiering and
+no deopt or bailout messages. The JS `add`, `read` and `edit` methods reached
+Maglev on native; V8 also recorded ordinary TurboFan Wasm compilation. This
+diagnostic does not measure the helper alone or qualify a consumer workload.
+
+## Why other optimization paths were rejected
+
+The December 16 cache trial replaced the null-prototype wrapper dictionary
+with indexed properties and shared typed-array slabs. It reduced measured
+retained bytes, but first wrapper access and ordinary lookups took longer, so
+the changes were restored. The HTML template walk and fused serializer also
+lost on ordinary work; the XML writer's control drift prevented a valid pass.
+Earlier selector shortcuts reduced work on narrow fixtures but added checks
+that slowed saved pages. Transport and allocation changes saved copies or
+capacity while adding passes, command costs or encoding work. The Lexbor
+upgrade changed XML qualified-name and selector behavior, required extra
+compatibility patches and had no timing case. These failures do not prove
+those areas have no opportunity; they show that the saved bytes, avoided
+visits or isolated fixture gains did not outweigh their costs in the tested
+workloads. Keep the prior wrapper-cache shape, explicit disposal and Lexbor
+`f4cbbcd` pin.
