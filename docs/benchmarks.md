@@ -112,11 +112,32 @@ binding work. These are diagnostic samples, not timing comparisons.
 The JIT trace optimized `attr`, `each`, `query` and `observe` without a reported
 bailout. Four dependent-code invalidation notices cited changed allocation-site
 tenuring feedback for `each`, `wrap` and `NodeHandle`; they do not show hidden-
-class churn. A separate heap profile retained only 22 samples at its sampling
-interval, too few to rank allocations. The wrapper constructor still gives
-handles a stable own-property shape, and the strong cache preserves identity.
-No runtime change is supported by this profile; a parser-SIMD trial would first
-need matching build inputs and a separate end-to-end measurement.
+class churn. The initial 64 KiB heap-sampling interval retained only 22 samples.
+A second 4 KiB inspector profile over 160 replays retained 6,926 samples,
+estimating 33.9 MB of JavaScript allocations. Its largest stack totals were
+`inputIds` 6.49 MB, `attr` 5.43 MB, `observe` 4.97 MB, `each` 3.63 MB,
+selection construction 3.08 MB and `Proxy` construction 1.23 MB. These are
+sampled allocation estimates, including short-lived objects, not retained heap.
+The wrapper constructor still gives handles a stable own-property shape, and
+the strong cache preserves identity. No object-shape or wrapper-cache change is
+supported by this profile; a parser-SIMD trial would first need matching build
+inputs and a separate end-to-end measurement.
+
+## Relative selector plan-cache screen, 2026-12-16
+
+A targeted 320-article profile retained 663 CPU samples. `relativeListQuery`
+accounted for 95 samples and Lexbor's `lxb_selectors_match_node` for 80 across
+its sampled frames. The trial cached only the split clauses and relative-kind
+flags for up to 32 selector strings; it did not cache DOM results. The focused
+relative-list suite passed 35/35 cases on both pooled Wasm and native.
+
+In a six-block pooled-Wasm panel, the cache measured 0.999 baseline/candidate
+on the focused repeated-query replay, with 3/3 faster and 3/3 slower blocks;
+the interval was 0.907–1.028. All six blocks passed the independent CPU probe,
+but the panel had no identical-code arm and establishes no speedup. A preliminary
+combined focused-plus-authored panel was 0.999 raw and 1.005 filtered, with only
+five of six blocks accepted. The cache was discarded; clause splitting was
+visible in the profile but not a material end-to-end opportunity in this test.
 
 ## Reverted selection-containment trial, 2026-12-13
 
