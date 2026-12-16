@@ -8,6 +8,49 @@ compatible parser configuration, with acceptable sustained memory. Include
 bindings, callbacks, serialization and disposal. Whole-downloader elapsed time
 and browser timings answer different questions.
 
+## Binary metadata trim, 2026-12-16
+
+The release Wasm contained DWARF custom sections in addition to its function
+names. Stripping DWARF while keeping `name`, `producers` and `target_features`
+reduced `grovedom.wasm` from 845,943 to 779,304 bytes (66,639 bytes, 7.9%).
+Gzip size fell from 209,796 to 183,682 bytes. The standard Wasm sections,
+including code and data, remained byte-identical. Removing the name section as
+well saved 100,262 bytes total, but was not selected because it removes Wasm
+function names from diagnostic stack traces.
+
+The native addon’s non-runtime `.symtab` and `.strtab` occupied 106,784 bytes.
+Stripping them reduced `grovedom.node` from 1,389,176 to 1,282,392 bytes
+(7.7%); gzip size fell from 308,618 to 285,884 bytes. Its `.text` and dynamic
+symbol table were unchanged, and the stripped addon loaded and produced the
+same 120-article replay output. Native stack traces lose internal C function
+names in release artifacts; sanitizer and profiling builds retain symbols.
+
+For steady-state timing, five pinned groups rotated and mirrored the original
+and stripped artifacts for 60 accepted blocks per backend. Each block replayed
+the authored 120-article parse/query/callback/mutation/serialization/disposal
+workload; all blocks passed the independent CPU-probe filter despite sampled
+sibling busy time reaching 33%. Ratios are baseline time divided by candidate
+time. Wasm measured 1.012 [0.980, 1.040], with 32 faster and 28 slower blocks;
+native measured 0.977 [0.959, 1.010], with 24 faster and 36 slower blocks.
+The distribution-free 95% intervals bound possible slowdown at about 2.1% on
+Wasm and 4.3% on native, inside the existing 5% allowance. This is a metadata
+change, not an execution-code optimization.
+
+A separate 16-block Wasm compile/instantiate/`gk_init` microbenchmark was too
+noisy to qualify startup impact: its per-block ratios ranged from 0.34 to 3.01.
+The median moved from 1.179 to 1.080 ms per initialization, but that apparent
+gain is not established. The conservative release link flags remove only
+DWARF from Wasm and static symbols from native; diagnostic builds keep both.
+The package builder requires these release metadata flags in its build records.
+All 3,019 test cases passed against the stripped-artifact overlay (2,968 pass,
+51 skips); the release package builder also accepted the overlay and copied
+both reduced binaries. The suite ran in three capped batches after its single
+45-second run timed out near completion.
+The full project was not relinked locally because the approved cleanup removed
+the Lexbor build inputs. The Wasm linker’s `--strip-debug` behavior was
+verified on a synthetic `-g` module; the measured candidates were produced by
+post-link stripping. Updated release CI has not been checked.
+
 ## Cached-length iteration screen, 2026-12-16
 
 A V8 CPU profile of 1,300 repeated two-clause relative-list queries on a

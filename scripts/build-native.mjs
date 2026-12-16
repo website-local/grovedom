@@ -11,6 +11,7 @@ const headers = process.env.NODE_INCLUDE_DIR ?? resolve(dirname(process.execPath
 const compiler = process.env.CC ?? 'clang';
 const sanitize = process.env.GROVEDOM_SANITIZE === '1';
 const profile = process.env.GROVEDOM_PROFILE === '1';
+const stripSymbols = !sanitize && !profile;
 const optimize = process.env.GROVEDOM_OPT_LEVEL ?? '3';
 const lto = process.env.GROVEDOM_LTO ?? 'thin';
 const jobs = process.env.GROVEDOM_BUILD_JOBS ?? '2';
@@ -53,7 +54,7 @@ run(compiler, ['-std=c11', `-O${optimize}`, '-Wall', '-Wextra', ...flags, '-shar
   ...(profile ? ['-DGROVEDOM_PROFILE', '-D_POSIX_C_SOURCE=200809L', join(root, 'native/profile.c')] : []),
   '-DBUILDING_NODE_EXTENSION', '-I', headers, '-I', join(source, 'source'),
   join(root, 'native', 'addon.c'), ...['kernel', 'memory', 'nodes', 'query', 'serialize', 'attributes', 'mutate', 'selector-values', 'html-select'].map(name => join(root, 'native', name + '.c')), join(root, 'native', 'xml.c'), join(root, 'native/selectors.c'), join(lexborBuild, 'liblexbor_static.a'),
-  '-Wl,--exclude-libs,ALL', '-o', join(build, 'grovedom.node')]);
+  '-Wl,--exclude-libs,ALL', ...(stripSymbols ? ['-Wl,--strip-all'] : []), '-o', join(build, 'grovedom.node')]);
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-writeFileSync(join(build, 'build.json'), JSON.stringify({ packageVersion: pkg.version, kernelRevision: dependency.revision, kernelSourceSha256: dependency.patchedTreeSha256 ?? dependency.sourceTreeSha256, sanitize, profile, optimize, lto }) + '\n');
+writeFileSync(join(build, 'build.json'), JSON.stringify({ packageVersion: pkg.version, kernelRevision: dependency.revision, kernelSourceSha256: dependency.patchedTreeSha256 ?? dependency.sourceTreeSha256, sanitize, profile, stripSymbols, optimize, lto }) + '\n');
 console.log('Native prototype built. Use the same GROVEDOM_BUILD_DIR when running tests or benchmarks.');

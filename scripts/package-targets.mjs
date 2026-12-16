@@ -18,6 +18,8 @@ if (publishable) {
     const build = JSON.parse(readFileSync(join(args[target], 'build.json')));
     assert.equal(build.packageVersion, version, 'Build the committed package version');
     assert(!build.sanitize && !build.profile && !build.profileStack, 'Diagnostic artifacts cannot be published');
+    assert(target === 'wasm' ? build.stripDebug : build.stripSymbols,
+      `Release ${target} artifact must record its stripped metadata`);
   }
   const module = new WebAssembly.Module(readFileSync(join(args.wasm, 'grovedom.wasm')));
   assert.equal(WebAssembly.Module.imports(module).length, 0, 'Release Wasm must be import-free');
