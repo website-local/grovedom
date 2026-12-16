@@ -8,6 +8,36 @@ compatible parser configuration, with acceptable sustained memory. Include
 bindings, callbacks, serialization and disposal. Whole-downloader elapsed time
 and browser timings answer different questions.
 
+## Cached-length iteration screen, 2026-12-16
+
+A V8 CPU profile of 1,300 repeated two-clause relative-list queries on a
+320-article page retained 250 samples; 40 landed in `relativeListQuery`.
+That identifies a useful function to inspect, but does not attribute those
+samples specifically to its `for...of` loops. A separate 550-replay authored
+120-article profile retained 527 samples, with seven in `Selection.each`.
+The callback loop was not a large sampled cost in that workload.
+
+The trial changed the relative-list merge to cache the clause count and each
+query result's `Uint32Array.length`, using indexed loops instead of nested
+`for...of`. Baseline and identical-control facades retained the original
+loops. On pooled Wasm, 24 mirrored blocks measured a baseline/candidate ratio
+of 1.039 [0.949, 1.081]; the baseline/control ratio was 1.030. The interval
+includes a tie. The 120-article authored replay measured 1.016 [0.891, 1.056]
+with a 0.941 baseline/control ratio and 23/24 blocks retained. Exact ordered
+relative-query IDs and authored output matched. The host samples showed
+15.7% busy time on the selected CPU before the panel and 11.0% afterward; the
+benchmark process was not pinned. This is an exploratory screen, not a
+qualified speedup. Its temporary per-facade mode switch also remained in both
+timed implementations, so it did not measure a final direct-loop source diff.
+
+An isolated typed-array-plus-`Set.add` microbenchmark showed a 1.034
+baseline/indexed ratio, but its identical-code baseline/control ratio was
+1.066 and the indexed/control ratio was 0.994. That control spread overwhelms
+the apparent gain. No production change was retained; the selection generator
+already caches its length, and the ordinary callback iteration sampled
+lightly here. Revisit only if a consumer profile identifies a hotter iterator
+path or a better-controlled comparison can resolve this one.
+
 | Source and workload | Observation | Limit |
 |---|---|---|
 | [December 15 sibling ordering and live attributes](history/sibling-order.md) | A 1,024-link union and rewrite ran 8.38–9.79× as fast on Wasm and 1.62–1.66× on native. | All 288 wide blocks favored the change. The slowest ordinary median was Wasm `load` HTML600, 3.8% more time; smaller regressions remain possible. |
