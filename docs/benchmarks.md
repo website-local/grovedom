@@ -98,6 +98,26 @@ instead of 128, with 64 class reads on both versions; this is an operation
 count, not an elapsed-time result. See [current correctness checks](testing.md#current-qualification)
 and the [consumer evidence by version](integration.md).
 
+## CPU, JIT and allocation profile, 2026-12-16
+
+The matching release artifacts were profiled over 700 complete authored
+120-article replays on pooled Wasm and native. The Wasm V8 CPU profile retained
+745 samples: tokenizer functions accounted for 113 (15.2%), `attr` for 29,
+serialization for 19, and `lxb_selectors_find` for eight. No single JS or
+selector-matching function dominated. The native profile retained 572 samples,
+mostly on the facade's `load`, `read` and `query` stacks; this profiler did not
+expose native C frames, so it cannot assign those samples to parsing versus
+binding work. These are diagnostic samples, not timing comparisons.
+
+The JIT trace optimized `attr`, `each`, `query` and `observe` without a reported
+bailout. Four dependent-code invalidation notices cited changed allocation-site
+tenuring feedback for `each`, `wrap` and `NodeHandle`; they do not show hidden-
+class churn. A separate heap profile retained only 22 samples at its sampling
+interval, too few to rank allocations. The wrapper constructor still gives
+handles a stable own-property shape, and the strong cache preserves identity.
+No runtime change is supported by this profile; a parser-SIMD trial would first
+need matching build inputs and a separate end-to-end measurement.
+
 ## Reverted selection-containment trial, 2026-12-13
 
 The multi-root containment and simple-compound `has()` change from `17d3efb`
