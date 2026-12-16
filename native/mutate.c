@@ -103,8 +103,6 @@ static int gd_insert(gd_document *doc, lxb_dom_node_t *target, lxb_dom_node_t *c
     return !collect || gd_collect(child, 0, doc) == LXB_STATUS_OK;
 }
 
-static int gd_order_run(gd_document *doc);
-
 /* For dense sibling unions, comparing pairs repeatedly walks the same list.
  * Link marked IDs backwards in tree order. Keep the original results intact
  * until we know they all belong to this list; the general sort resets order. */
@@ -119,7 +117,7 @@ static int gd_order_siblings(gd_document *doc) {
     for (lxb_dom_node_t *node = parent->first_child; node; node = node->next) {
         uint32_t id = (uint32_t) (uintptr_t) node->user;
         if (!id || doc->nodes[id].mark != doc->mark) {
-            if (++skipped > count) return !found && gd_order_run(doc);
+            if (++skipped > count) return 0;
             continue;
         }
         doc->nodes[id].order = last;
@@ -552,33 +550,4 @@ invalid:
 failed:
     gd_active = NULL;
     return 0;
-}
-
-/* Keep this fallback after the existing hot functions so the added native
- * code does not shift their layout. Require an adjacent match before walking
- * a possible run; sparse selections then fall through to the general sort. */
-__attribute__((noinline)) static int gd_order_run(gd_document *doc) {
-    lxb_dom_node_t *first = doc->nodes[doc->results[0]].node;
-    uint32_t previous = first->prev ? (uint32_t) (uintptr_t) first->prev->user : 0;
-    uint32_t next = first->next ? (uint32_t) (uintptr_t) first->next->user : 0;
-    int previous_marked = previous && doc->nodes[previous].mark == doc->mark;
-    int next_marked = next && doc->nodes[next].mark == doc->mark;
-    if (!previous_marked && !next_marked) return 0;
-    while (first->prev) {
-        uint32_t id = (uint32_t) (uintptr_t) first->prev->user;
-        if (!id || doc->nodes[id].mark != doc->mark) break;
-        first = first->prev;
-    }
-    lxb_dom_node_t *last = first;
-    for (size_t i = 1; i < doc->result_count; i++) {
-        last = last->next;
-        if (!last) return 0;
-        uint32_t id = (uint32_t) (uintptr_t) last->user;
-        if (!id || doc->nodes[id].mark != doc->mark) return 0;
-    }
-    for (size_t i = doc->result_count; i > 0; i--) {
-        doc->results[i - 1] = (uint32_t) (uintptr_t) last->user;
-        last = last->prev;
-    }
-    return 1;
 }

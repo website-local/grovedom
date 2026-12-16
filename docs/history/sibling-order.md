@@ -130,22 +130,29 @@ modes. No downstream adoption or dependency change was tested.
 
 ## December 16 follow-up: dense middle runs
 
+**Withdraw the new run helper and retain the `1ae2ad9` runtime.** One
+identical-build control failed the validity gate, and a comparison to the
+older baseline exceeded the latency allowance. The checkpoint `93db531`
+records the experiment, not a qualified optimization. The ordering tests
+and this review remain.
+
 The earlier wide rewrite profile attributed 839 of 1,000 CPU samples to
 `gd_order_compare`, which repeatedly chased sibling links. This follow-up
-targets a different shape: all selected nodes form one contiguous run after a
+targeted a different shape: all selected nodes form one contiguous run after a
 large unselected prefix. Once the bounded scan crosses more misses than the
-result count before its first match, a cold helper checks the adjacent marks,
-walks back to the run start and verifies the complete run before rewriting the
+result count before its first match, a cold helper checked the adjacent marks,
+walked back to the run start and verified the complete run before rewriting the
 existing result array. A sparse selection with no marked neighbor falls
 through to the general sort. No node slot, temporary buffer, JS/Wasm boundary
-call or command ABI was added. The helper is kept after the existing hot
-functions; the Wasm and native artifacts grew by 520 and 472 bytes from
-`1ae2ad9`.
+call or command ABI was added. The helper sat after the existing hot
+functions to limit layout disturbance; source order does not guarantee final
+code placement under ThinLTO. The Wasm and native artifacts grew by 520 and
+472 bytes from `1ae2ad9`.
 
 The new test covers a reversed middle run, a run plus a separated node, and a
 run at the end of its parent. The focused facade tests passed 27/27 per
 backend. Four thousand seeded ordering comparisons per backend matched the
-previous artifact through HTML/XML, both loaders, direct/buffered execution,
+`3764dc5` through HTML/XML, both loaders, direct/buffered execution,
 moves and removals. The full 93-file suite passed 3,019 cases on each backend:
 pooled Wasm 2,968 passed / 51 skipped, native 2,956 / 63, with no failures.
 
@@ -161,15 +168,33 @@ above one favors the follow-up.
 | Contiguous middle run | 3.247 [3.135, 3.413] | 3.322 [3.046, 3.619] | 1.535 [1.473, 1.637] | 1.659 [1.536, 1.700] |
 | Sitemap600 | 0.999 [0.945, 1.076] | 1.018 [0.977, 1.059] | 0.988 [0.958, 1.025] | 1.026 [0.981, 1.063] |
 
-The other ordinary cases had medians from 0.959 to 1.041 and intervals that
-included one. The worst point estimates were 4.3% more time for Wasm `load`
-prefix and 3.0% more for Wasm `loadFast` holes; neither crossed the 5% gate.
-The checker found no current-head regression threshold misses. However, the
-Wasm `loadFast` small-selection candidate-copy control differed by more than
-10%, so that lane is inconclusive. The Wasm `loadFast` holes comparison also
+The other ordinary cases had raw medians from 0.959 to 1.041 and raw intervals
+that included one. The worst point estimates were 4.3% more time for Wasm
+`load` prefix and 3.0% more for Wasm `loadFast` holes (3.7% after filtering);
+neither crossed the 5% gate.
+The checker found no threshold misses against `1ae2ad9` in this reduced panel.
+However, the Wasm `loadFast` small-selection candidate-copy control differed
+by more than 10%, so that lane is inconclusive. The Wasm `loadFast` holes comparison also
 missed the 5% gate against the older `3764dc5` baseline; it was within the
-gate against `1ae2ad9`. These adverse observations rule out a claim of exact
-parity or a general speedup.
+gate against `1ae2ad9`. Invalid controls cannot pass qualification. The final
+candidate was therefore discarded without a replacement timing run.
+
+The earlier version without the adjacent-mark guard had already completed
+before the restart: 24 quiet-window processes, 72 blocks per case, 4,025 of
+4,032 rows retained, admitted sibling activity 4–14.9%. It improved the middle
+run 3.70× on Wasm and 1.60× on native, but the comparison against `1ae2ad9`
+flagged sitemap, prefix and wrapper-access rows. An earlier unbalanced
+six-arm schedule did not expose every pair equally; those results cannot
+qualify a change. The corrected schedule balanced the leads, yet ordinary
+slowdowns or invalid controls still prevented acceptance.
+
+The same pre-restart panel directly compared `3764dc5` with the unchanged
+`1ae2ad9`. The previous Wasm HTML600 slowdown did not recur: ratios were
+0.998 [0.975, 1.015] for `load` and 1.006 [0.990, 1.022] for `loadFast`.
+Native `load` sparse and repeat access, plus `loadFast` HTML600, still had raw
+intervals below one, with median ratios 0.978–0.981. The direct comparison's
+identical controls were within 10%. These smaller adverse observations remain
+unresolved; the run does not establish that all earlier regressions are clear.
 
 An 80-transform V8 trace for each backend and loader showed normal tiering and
 no deopt or bailout messages. The JS `add`, `read` and `edit` methods reached
@@ -178,11 +203,12 @@ diagnostic does not measure the helper alone or qualify a consumer workload.
 
 ## Why other optimization paths were rejected
 
-The December 16 cache trial replaced the null-prototype wrapper dictionary
-with indexed properties and shared typed-array slabs. It reduced measured
-retained bytes, but first wrapper access and ordinary lookups took longer, so
-the changes were restored. The HTML template walk and fused serializer also
-lost on ordinary work; the XML writer's control drift prevented a valid pass.
+The cache trial replaced the strong wrapper `Map` with a null-prototype
+indexed object and shared typed-array slabs for singleton IDs. It reduced
+measured retained bytes, but first wrapper access and ordinary lookups took
+longer, so the changes were restored. The HTML template walk and fused
+serializer also lost on ordinary work; the XML writer's control drift
+prevented a valid pass.
 Earlier selector shortcuts reduced work on narrow fixtures but added checks
 that slowed saved pages. Transport and allocation changes saved copies or
 capacity while adding passes, command costs or encoding work. The Lexbor

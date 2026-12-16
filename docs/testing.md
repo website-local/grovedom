@@ -37,9 +37,11 @@ skips. These local checks do not cover hosted CI, actual browsers or a
 published-package consumer replay.
 
 The December 16 dense-run follow-up added middle, gap-fallback and end-of-list
-ordering cases. The rebuilt artifacts again passed all 3,019 suite cases per
+ordering cases. The experimental artifacts ran all 3,019 suite cases per
 backend with the same skip counts and no failures. Four thousand seeded union
-comparisons per backend also matched after moves and removals.
+comparisons per backend also matched after moves and removals. Performance
+controls did not qualify the change, so the new helper was withdrawn. These
+full-suite counts describe that discarded candidate.
 
 ### December 13 selection splice
 
