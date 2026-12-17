@@ -70,12 +70,12 @@ parent atom, then call Lexbor for the complete branch. The
 creates execution entries and cleans their pool on each call; ordinary
 `lxb_selectors_find` already reuses entries during a tree walk.
 
-A bounded plan for fully supported tag/ID/class compounds joined by `>` could
-finish those admitted matches without restarting the general evaluator. This
-would replace work on that narrow path, rather than add another rejection test
-to every node. Reuse existing class/tag semantics and retain the general path
-for other selectors. Template boundaries, scoped roots, duplicate selections,
-case rules and error behavior remain requirements. The
+The tested plan handled fully supported tag/ID/class compounds joined by `>`
+and finished admitted matches without restarting the general evaluator. It
+replaced work on that narrow path rather than adding another rejection test to
+every node. The prototype reused existing class/tag semantics and retained the
+general path for other selectors. Template boundaries, scoped roots, duplicate
+selections, case rules and error behavior remained requirements. The
 [November 25 profile](history/usage-profile.md#015-usage-informed-optimization-2026-11-25)
 reduced guard validations on the saved display page from 24,815 to 5,449 with
 the existing parent guard; it did not measure this proposed plan. The
@@ -87,16 +87,17 @@ different design or a consumer profile that changes the workload evidence.
 **First-result rationale, tested and discarded.** Selectolax's
 [css_first](https://selectolax.readthedocs.io/en/latest/lexbor.html#selectolax.lexbor.LexborHTMLParser.css_first)
 and [first-match callback](https://github.com/rushter/selectolax/blob/master/selectolax/lexbor/selection.pxi)
-stop traversal after a match. GroveDOM currently collects the base query before
-applying `:first` or `:eq(0)` in [operations.js](../src/facade/operations.js),
-and scalar [extract()](../src/facade/selection.js) calls `find()` before taking
-the first member. A limited query could avoid walking the remaining tree and
-building/transferring unused IDs. Start with selector forms whose order and
-validation can be preserved; arbitrary positional chains need the full result.
-Scalar extraction also has descriptor getters and callback observations to
-preserve. An ordinary `$('a').first()` has already executed its query, so changing
-`first()` alone cannot help. Lexbor's `MATCH_FIRST` option, already enabled here,
-deduplicates selector-list matches for one node; it does not stop the tree walk.
+stop traversal after a match. The tested proposal targeted GroveDOM's base
+query, which collects results before applying `:first` or `:eq(0)` in
+[operations.js](../src/facade/operations.js), and scalar
+[extract()](../src/facade/selection.js), which calls `find()` before taking the
+first member. Its limited query aimed to avoid walking the remaining tree and
+building/transferring unused IDs. Arbitrary positional chains still need the
+full result. Scalar extraction also has descriptor getters and callback
+observations to preserve. An ordinary `$('a').first()` has already executed
+its query, so changing `first()` alone cannot help. Lexbor's `MATCH_FIRST`
+option, already enabled here, deduplicates selector-list matches for one node;
+it does not stop the tree walk.
 The inspected MDN/engine sources did not establish a hot scalar-extraction or
 positional-first workload. The December 5 implementation was tested and
 discarded after broader workload regressions; see the
