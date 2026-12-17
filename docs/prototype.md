@@ -10,8 +10,9 @@ disk-backed scratch location appropriate for your environment.
 
 Developer scripts accept environment variables; **shipped runtime code does not**.
 Set `TMPDIR` to disk-backed scratch and `GROVEDOM_LEXBOR_SOURCE` to the pristine
-[reviewed Lexbor tree](../native/dependency.json). The compiler and WASI SDK
-versions, archive names and SHA-256 pins are recorded in
+[reviewed Lexbor tree](../native/dependency.json). The selected LLVM major
+versions and runner images, plus the exact WASI SDK release, archive names and
+SHA-256 pins, are recorded in
 [`native/toolchain.json`](../native/toolchain.json). The Wasm build also requires
 `GROVEDOM_WASI_SYSROOT` and `GROVEDOM_WASM_BUILTINS`; native requires Linux
 and Node-API headers (`NODE_INCLUDE_DIR` overrides the default). The commands
