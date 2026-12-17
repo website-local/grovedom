@@ -29,7 +29,7 @@ function filterIds(ids, wanted, include) {
 }
 // Methods retain selection snapshots. Helpers are bound once per facade.
 export function createSelection(context) {
-    const { kernel, entry, wrap, selection, inputIds, nodeIds, query, matches, flush, edit, NodeHandle, attributes, attributeValue, enqueue, read, attributeCallback, textCallback, mapped, until, traverseUntil, classes, content, wrapping, data, removeData } = context;
+    const { kernel, entry, wrap, selection, inputIds, nodeIds, query, matches, flush, edit, NodeHandle, isSelection, attributes, attributeValue, enqueue, read, attributeCallback, textCallback, mapped, until, traverseUntil, classes, content, wrapping, data, removeData } = context;
     function setProperty(source, name, value) {
         const { state, ids } = entry(source);
         if (name === 'namespace')
@@ -402,11 +402,17 @@ export function createSelection(context) {
                 return selection(state, result.subarray(0, count), this);
             }
             const result = new Uint32Array(ids.length), pair = new Uint32Array(2);
+            // Node handles and selection IDs stay stable during this synchronous
+            // loop. Resolve them once while retaining per-root resolution for
+            // arrays whose getters can run.
+            const stable = selector instanceof NodeHandle || isSelection(selector);
+            // Empty roots never inspect the input, including cross-document inputs.
+            const stableWanted = stable && ids.length ? state.api(selector)._state.ids : null;
             let count = 0;
             for (let i = 0, length = ids.length; i < length; i++) {
                 if (!selector) continue;
                 // Resolve per root, preserving array getters and selection snapshots.
-                const wanted = state.api(selector)._state.ids;
+                const wanted = stableWanted ?? state.api(selector)._state.ids;
                 if (state.owner === null) alive(state);
                 pair[0] = ids[i];
                 for (let j = 0, size = wanted.length; j < size; j++) {
