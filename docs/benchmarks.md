@@ -33,6 +33,16 @@ milliseconds. The deep result is targeted synthetic evidence, not a general
 workload or 100× claim. Focused selection/package checks passed 98 cases, and
 the upstream suite passed 617 cases with 14 documented skips.
 
+## Stable `index()` target reuse, 2026-12-17
+
+`Selection.index()` now reads the first ID directly when its target is a
+same-facade selection. Node handles and array inputs keep their existing paths.
+A bounded 500-node screen measured 36.0 ms and 39.0 ms for the candidate versus
+52.8 ms and 47.9 ms for the original over 50,000 indexed lookups. This is a
+targeted synthetic result and does not establish a general workload speedup or
+the 100× goal. The upstream suite passed 637 cases with 14 documented skips,
+and direct lifecycle checks passed 61 cases.
+
 ## Binary metadata trim, 2026-12-16
 
 The release Wasm contained DWARF custom sections in addition to its function

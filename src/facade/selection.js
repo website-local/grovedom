@@ -451,6 +451,10 @@ export function createSelection(context) {
             }
             if (typeof value === 'string')
                 return state.api(value)._state.ids.indexOf(ids[0]);
+            if (isSelection(value)) {
+                const wanted = inputIds(state, value);
+                return wanted.length ? ids.indexOf(wanted[0]) : -1;
+            }
             const node = value instanceof NodeHandle ? value : state.api(value).get(0);
             const record = node?._state;
             return record?.state === state ? ids.indexOf(record.id) : -1;
