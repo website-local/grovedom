@@ -74,6 +74,16 @@ The retained fallback uses the length-aware conversion helper and measured
 19.89 ms in the later bounded screen. Host noise remains, so these single runs
 do not establish a material change in the large-array fallback.
 
+Separate 20,000-call no-argument `index()` screens measured 146.03 ms before
+and 145.99 ms after the array path. A 10,000-call string-target screen measured
+66.72 ms before and 81.86 ms after. Moving the array-only work into a helper
+measured 73.18 ms for the string case and 68.62 ms for the 499-node array case,
+compared with 66.72 ms and 63.52 ms for the inline version. It was not retained
+because the remaining differences were unclear and it slowed the measured
+array path. V8 optimized `index()` in both versions with no deoptimization
+reported. These isolated timings do not establish a regression or a general
+no-regression result for other `index()` inputs.
+
 ## Binary metadata trim, 2026-12-16
 
 The release Wasm contained DWARF custom sections in addition to its function
