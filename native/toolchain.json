@@ -1,0 +1,24 @@
+{
+  "llvm": {
+    "wasm": {
+      "version": "19",
+      "runner": "ubuntu-24.04"
+    },
+    "native": {
+      "version": "15",
+      "runner": "ubuntu-22.04"
+    }
+  },
+  "wasiSdk": {
+    "release": "wasi-sdk-25",
+    "version": "25.0",
+    "sysroot": {
+      "archive": "wasi-sysroot-25.0.tar.gz",
+      "sha256": "d09c62c18efcddffe4b2fdd8c5830109cc8e36130cdbc9acdc0bd1b204c942bb"
+    },
+    "builtins": {
+      "archive": "libclang_rt.builtins-wasm32-wasi-25.0.tar.gz",
+      "sha256": "13aca55665321200b9659b292615adf5110ace9e891ab94511badd970553ca18"
+    }
+  }
+}

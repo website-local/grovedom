@@ -18,9 +18,10 @@ sustained memory and broader browser/archive qualification remain [open](roadmap
 CI and releases share `verify.yml`. Its eleven jobs cover two builds, sanitizers,
 package assembly, five OS/Node groups, a diagnostic benchmark and the final gate:
 
-- Fingerprint-verified Lexbor and SHA-256-verified WASI SDK 25 libraries. Hosted
-  Wasm uses Ubuntu 24.04/Clang 19; native uses Ubuntu 22.04/Clang 15. Local scripts
-  use existing tools and install no compilers.
+- Fingerprint-verified Lexbor and SHA-256-verified WASI SDK 25 libraries. The
+  exact WASI and LLVM pins are maintained in [`native/toolchain.json`](../native/toolchain.json).
+  Hosted Wasm uses Ubuntu 24.04/Clang 19; native uses Ubuntu 22.04/Clang 15.
+  Local scripts use existing tools and install no compilers.
 - Linux: pooled Wasm and native suites on Node 22.0.0, 22 and 24. The Node 22
   job also runs global and document heaps. Windows and macOS run pooled Wasm
   on Node 24. See the [workflow matrix](../.github/workflows/verify.yml) and
