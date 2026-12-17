@@ -463,10 +463,10 @@ export function createSelection(context) {
                 alive(state);
                 const inputLength = value.length;
                 const canScanArrayDirectly = typeof inputLength === 'number' && inputLength >= 0 &&
-                    inputLength <= 4096 && Number.isInteger(inputLength);
+                    inputLength <= 4096 && inputLength % 1 === 0;
                 // Index needs only the first ID, but still validates every array entry.
                 if (canScanArrayDirectly) {
-                    let first = 0;
+                    let first = 0; // Node IDs start at one.
                     for (let i = 0; i < value.length; i++) {
                         const node = value[i];
                         if (!(node instanceof NodeHandle) || node._state.state !== state)
