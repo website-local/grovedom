@@ -61,6 +61,19 @@ test('index validates node arrays in access order and preserves length reads', (
     assert.equal(lengthReads, 3);
     assert.equal(nodeReads, 1);
 
+    lengthReads = 0;
+    nodeReads = 0;
+    const convertedLength = new Proxy([nodes[1]], {
+      get(target, key, receiver) {
+        if (key === 'length') return ++lengthReads === 1 ? '1' : 1;
+        if (key === '0') nodeReads++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    assert.equal(all.index(convertedLength), 1);
+    assert.equal(lengthReads, 3);
+    assert.equal(nodeReads, 1);
+
     const disposedDocument = load(source), retained = disposedDocument('i');
     const retainedNodes = retained.get();
     const disposingArray = new Proxy([retainedNodes[1], retainedNodes[0]], {
