@@ -51,8 +51,8 @@ ID for its answer. For arrays with a numeric integer length up to 4,096, the
 method now validates entries in order and retains the first ID without creating
 a temporary `Uint32Array`. Larger or unusual lengths keep the typed-array
 conversion path, using the length value already observed by `index()`. Tests
-cover indexed getters, a foreign node after a valid first node, a proxy whose
-length changes during iteration, and document disposal from a getter.
+cover indexed getters, a foreign node after a valid first node, proxies with
+changing or coercible lengths, and document disposal from a getter.
 
 One bounded pooled-Wasm screen measured these raw elapsed times for repeated
 lookups. The cases used the same 500-node document and returned identical

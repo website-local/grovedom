@@ -26,8 +26,8 @@ All 93 test files passed individually against the updated JavaScript façade.
 Pooled Wasm passed 2,969 of 3,020 cases with 51 skips. Native passed 2,957 of
 3,020 with 63 skips. Neither backend had failures. Worker tests used the
 reviewed 32 MiB V8 heap. The focused array-iteration file also passed 21 cases
-on each backend, including getter order, foreign-node validation, changing
-proxy lengths and disposal during array access.
+on each backend, including getter order, foreign-node validation, changing and
+coercible proxy lengths and disposal during array access.
 
 The standalone TypeScript check could not finish under the workspace's 64 MiB
 V8 heap limit. No declaration files changed in this optimization.
