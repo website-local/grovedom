@@ -366,10 +366,14 @@ export function createSelection(context) {
                     const type = read(state, id, 6);
                     if (type === 9 || type === 11) break;
                     one[0] = id;
-                    const found = stableWanted !== null ? stableWanted.length === 1 ? id === stableWanted[0]
-                        : stableWanted.length ? stableSet.has(id) : false
-                        : typeof selector === 'string' ? matches(state, selector, one)
-                            : state.api(wrap(state, id)).is(selector);
+                    let found;
+                    if (stableWanted !== null) {
+                        if (!stableWanted.length) found = false;
+                        else if (stableWanted.length === 1) found = id === stableWanted[0];
+                        else found = stableSet.has(id);
+                    }
+                    else if (typeof selector === 'string') found = matches(state, selector, one);
+                    else found = state.api(wrap(state, id)).is(selector);
                     if (found) {
                         if (!(seen ? seen.has(id) : result.includes(id))) {
                             result.push(id);
