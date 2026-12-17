@@ -21,6 +21,18 @@ the 100× goal. Direct method, benchmark workload, custom-selector and relative
 launch exceeded the runner's 45-second and sampled RSS guard, so it was not
 used as a qualification result.
 
+## Stable `closest()` target reuse, 2026-12-17
+
+For same-document node handles and selections, `Selection.closest()` now
+resolves target membership once and reuses it while walking each ancestor.
+Cross-document targets, arrays, callbacks and string selectors retain the
+existing path. A bounded deep-tree screen measured 8.0 ms and 9.5 ms for the
+candidate versus 19.7 ms and 27.1 ms for the original over matched repeated
+walks. Shallow one-target and two-target cases were ties within a few
+milliseconds. The deep result is targeted synthetic evidence, not a general
+workload or 100× claim. Focused selection/package checks passed 98 cases, and
+the upstream suite passed 617 cases with 14 documented skips.
+
 ## Binary metadata trim, 2026-12-16
 
 The release Wasm contained DWARF custom sections in addition to its function

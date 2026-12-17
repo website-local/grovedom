@@ -355,6 +355,10 @@ export function createSelection(context) {
                 if (found !== null) return selection(state, found, this);
             }
             const result = [], one = new Uint32Array(1);
+            const stable = selector instanceof NodeHandle || isSelection(selector);
+            const stableState = stable ? selector._state.state : null;
+            const stableWanted = stable && ids.length && stableState === state ? inputIds(state, selector) : null;
+            const stableSet = stableWanted && stableWanted.length > 1 ? new Set(stableWanted) : null;
             let seen;
             if (selector) for (let i = 0, length = ids.length; i < length; i++) {
                 let id = ids[i];
@@ -362,8 +366,10 @@ export function createSelection(context) {
                     const type = read(state, id, 6);
                     if (type === 9 || type === 11) break;
                     one[0] = id;
-                    const found = typeof selector === 'string' ? matches(state, selector, one)
-                        : state.api(wrap(state, id)).is(selector);
+                    const found = stableWanted !== null ? stableWanted.length === 1 ? id === stableWanted[0]
+                        : stableWanted.length ? stableSet.has(id) : false
+                        : typeof selector === 'string' ? matches(state, selector, one)
+                            : state.api(wrap(state, id)).is(selector);
                     if (found) {
                         if (!(seen ? seen.has(id) : result.includes(id))) {
                             result.push(id);
