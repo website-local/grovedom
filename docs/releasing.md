@@ -55,6 +55,11 @@ npm run ci:test -- all-heaps both ./build/release/tarballs
 `all-heaps` needs Linux native artifacts; `portable wasm` checks pooled Wasm only.
 This runs the current Node version, not the entire hosted matrix.
 
+Build-input downloads use `curl`, so an optional SOCKS5 hostname-resolving
+proxy can be supplied through the standard environment, for example
+`ALL_PROXY=socks5h://127.0.0.1:2082`. Leave it unset for the default network
+path.
+
 ## Packages and platform scope
 
 The source workspace remains `private: true`. `ci:pack` explicitly assembles
