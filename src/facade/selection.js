@@ -29,7 +29,7 @@ function filterIds(ids, wanted, include) {
 }
 // Methods retain selection snapshots. Helpers are bound once per facade.
 export function createSelection(context) {
-    const { kernel, entry, wrap, selection, inputIds, nodeIds, query, matches, flush, edit, NodeHandle, isSelection, attributes, attributeValue, enqueue, read, attributeCallback, textCallback, mapped, until, traverseUntil, classes, content, wrapping, data, removeData } = context;
+    const { kernel, entry, wrap, selection, inputIds, arrayInputIds, nodeIds, query, matches, flush, edit, NodeHandle, isSelection, attributes, attributeValue, enqueue, read, attributeCallback, textCallback, mapped, until, traverseUntil, classes, content, wrapping, data, removeData } = context;
     function setProperty(source, name, value) {
         const { state, ids } = entry(source);
         if (name === 'namespace')
@@ -461,7 +461,24 @@ export function createSelection(context) {
             }
             if (Array.isArray(value)) {
                 alive(state);
-                const wanted = inputIds(state, value);
+                const inputLength = value.length;
+                const canScanArrayDirectly = typeof inputLength === 'number' && inputLength >= 0 &&
+                    inputLength <= 4096 && Number.isInteger(inputLength);
+                // Index needs only the first ID, but still validates every array entry.
+                if (canScanArrayDirectly) {
+                    let first = 0;
+                    for (let i = 0; i < value.length; i++) {
+                        const node = value[i];
+                        if (!(node instanceof NodeHandle) || node._state.state !== state)
+                            throw new TypeError('Expected nodes from this document');
+                        const id = node._state.id;
+                        if (i === 0 && inputLength) first = id;
+                    }
+                    alive(state);
+                    return first ? ids.indexOf(first) : -1;
+                }
+                // Preserve typed-array length coercion for larger and unusual arrays.
+                const wanted = arrayInputIds(state, value, inputLength);
                 alive(state);
                 return wanted.length ? ids.indexOf(wanted[0]) : -1;
             }

@@ -28,6 +28,17 @@ export function createNodes(kernel, operations, isSelection, selection) {
         }
         return node;
     }
+    // `index()` passes the length it already observed so array getters keep their order.
+    function arrayInputIds(state, input, length) {
+        const ids = new Uint32Array(length);
+        for (let i = 0; i < input.length; i++) {
+            const node = input[i];
+            if (!(node instanceof NodeHandle) || node._state.state !== state)
+                throw new TypeError('Expected nodes from this document');
+            ids[i] = node._state.id;
+        }
+        return ids;
+    }
     function inputIds(state, input) {
         if (input instanceof NodeHandle || isSelection(input)) {
             const value = input._state;
@@ -189,5 +200,5 @@ export function createNodes(kernel, operations, isSelection, selection) {
             return snapshot.value[name];
         return read(state, id, 1, name);
     }
-    return { NodeHandle, wrap, inputIds, nodeIds, attributeCallback, textCallback };
+    return { NodeHandle, wrap, inputIds, arrayInputIds, nodeIds, attributeCallback, textCallback };
 }

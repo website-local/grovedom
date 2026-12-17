@@ -17,6 +17,8 @@
 - Walk eligible string `closest()` searches in the kernel and reject impossible
   immediate parents in child-selector queries. The context of `closest` is
   exclusive; when all origins are the context, no DOM read is required.
+- Resolve bounded `index(array)` targets without a temporary ID buffer while
+  validating every node and preserving array getter and disposal behavior.
 
 The public API and explicit disposal contract are unchanged. See the
 [correctness checks](docs/testing.md#current-qualification) and

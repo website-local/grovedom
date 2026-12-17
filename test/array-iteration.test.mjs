@@ -37,6 +37,44 @@ test('index handles element siblings, text, detached nodes and duplicate members
   });
 });
 
+test('index validates node arrays in access order and preserves length reads', () => {
+  const $ = load(source), other = load('<i>foreign</i>');
+  try {
+    const all = $('i'), nodes = all.get(), reads = [];
+    const values = [nodes[1], nodes[0]];
+    Object.defineProperty(values, 0, { get() { reads.push(0); return nodes[1]; } });
+    Object.defineProperty(values, 1, { get() { reads.push(1); return nodes[0]; } });
+    assert.equal(all.index(values), 1);
+    assert.deepEqual(reads, [0, 1]);
+
+    assert.throws(() => all.index([nodes[1], other('i').get(0)]), /Expected nodes from this document/);
+
+    let lengthReads = 0, nodeReads = 0;
+    const changingLength = new Proxy([nodes[1]], {
+      get(target, key, receiver) {
+        if (key === 'length') return ++lengthReads === 1 ? 0 : 1;
+        if (key === '0') nodeReads++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    assert.equal(all.index(changingLength), -1);
+    assert.equal(lengthReads, 3);
+    assert.equal(nodeReads, 1);
+
+    const disposedDocument = load(source), retained = disposedDocument('i');
+    const retainedNodes = retained.get();
+    const disposingArray = new Proxy([retainedNodes[1], retainedNodes[0]], {
+      get(target, key, receiver) {
+        if (key === '1') disposedDocument.dispose();
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    try {
+      assert.throws(() => retained.index(disposingArray), error => error.code === 'ERR_GROVEDOM_DISPOSED');
+    } finally { disposedDocument.dispose(); }
+  } finally { $.dispose(); other.dispose(); }
+});
+
 test('membership checks validate foreign owners while index compares identity', () => {
   const $ = load(source), other = load('<i>other</i>');
   try {

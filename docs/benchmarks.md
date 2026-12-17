@@ -44,6 +44,36 @@ targeted synthetic result and does not establish a general workload speedup or
 the 100× goal. The upstream suite passed 637 cases with 14 documented skips,
 and direct lifecycle checks passed 61 cases.
 
+## `index(array)` without a temporary ID buffer, 2026-12-17
+
+`Selection.index(array)` validates every node but only reads the array's first
+ID for its answer. For arrays with a numeric integer length up to 4,096, the
+method now validates entries in order and retains the first ID without creating
+a temporary `Uint32Array`. Larger or unusual lengths keep the typed-array
+conversion path, using the length value already observed by `index()`. Tests
+cover indexed getters, a foreign node after a valid first node, a proxy whose
+length changes during iteration, and document disposal from a getter.
+
+One bounded pooled-Wasm screen measured these raw elapsed times for repeated
+lookups. The cases used the same 500-node document and returned identical
+indices.
+
+| Target array | Lookups | Before | Candidate |
+|---:|---:|---:|---:|
+| 1 node | 30,000 | 11.02 ms | 6.28 ms |
+| 8 nodes | 20,000 | 5.10 ms | 3.92 ms |
+| 499 nodes | 5,000 | 25.25 ms | 9.10 ms |
+| 4,999 nodes | 500 | 21.29 ms | 20.80 ms |
+
+These narrow synthetic measurements do not establish a general workload
+speedup or a 100× result. The ordinary `inputIds()` array conversion remains
+inline. A shared-helper refactor of that path showed a slower eight-node
+construction screen, so it was discarded. The first duplicated fallback also
+measured 33.65 ms for the 4,999-node case against 21.29 ms before the change.
+The retained fallback uses the length-aware conversion helper and measured
+20.80 ms in the later bounded screen. Host noise remains, so these single runs
+do not establish a material change in the large-array fallback.
+
 ## Binary metadata trim, 2026-12-16
 
 The release Wasm contained DWARF custom sections in addition to its function
