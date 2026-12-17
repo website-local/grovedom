@@ -46,6 +46,8 @@ test('index validates node arrays in access order and preserves length reads', (
     Object.defineProperty(values, 1, { get() { reads.push(1); return nodes[0]; } });
     assert.equal(all.index(values), 1);
     assert.deepEqual(reads, [0, 1]);
+    assert.equal(all.index([nodes[2], nodes[1], nodes[2]]), 2);
+    assert.equal(all.index([]), -1);
 
     assert.throws(() => all.index([nodes[1], other('i').get(0)]), /Expected nodes from this document/);
 
