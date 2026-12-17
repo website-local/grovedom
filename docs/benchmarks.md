@@ -36,7 +36,8 @@ the upstream suite passed 617 cases with 14 documented skips.
 ## Stable `index()` target reuse, 2026-12-17
 
 `Selection.index()` now reads the first ID directly when its target is a
-same-facade selection. Node handles and array inputs keep their existing paths.
+same-facade selection or node array. Array getters, node handles and foreign
+inputs retain their ownership and disposal checks.
 A bounded 500-node screen measured 36.0 ms and 39.0 ms for the candidate versus
 52.8 ms and 47.9 ms for the original over 50,000 indexed lookups. This is a
 targeted synthetic result and does not establish a general workload speedup or
