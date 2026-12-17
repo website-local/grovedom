@@ -59,8 +59,7 @@ the original rationale. The earlier [scalar-write](history/fast-selection.md#wri
 [attribute-guard](history/usage-profile.md#015-usage-informed-optimization-2026-11-25)
 and [V8 inlining](benchmarks.md#v8-jit-check-2026-11-27) results still apply.
 
-**Direct-child selector plans are the strongest new lead for the existing MDN
-workload.** jsoup's
+**Original rationale for the direct-child experiment, now rejected.** jsoup's
 [ImmediateParentRun](https://github.com/jhy/jsoup/blob/master/src/main/java/org/jsoup/select/StructuralEvaluator.java)
 stores consecutive child predicates together and checks them in one parent loop.
 MDN uses this shape in its four-branch interactive-example selectors, such as
@@ -79,10 +78,13 @@ for other selectors. Template boundaries, scoped roots, duplicate selections,
 case rules and error behavior remain requirements. The
 [November 25 profile](history/usage-profile.md#015-usage-informed-optimization-2026-11-25)
 reduced guard validations on the saved display page from 24,815 to 5,449 with
-the existing parent guard; it does not measure this proposed plan. A fresh
-profile must establish the remaining execution-entry cost before timing it.
+the existing parent guard; it did not measure this proposed plan. The
+December 5 implementation tested this mechanism and was discarded because its
+targeted results did not justify the ordinary-workload tradeoffs. See the
+[experiment results](history/library-experiments.md). Revisit only with a
+different design or a consumer profile that changes the workload evidence.
 
-**Stop when the requested first result is known.** Selectolax's
+**First-result rationale, tested and discarded.** Selectolax's
 [css_first](https://selectolax.readthedocs.io/en/latest/lexbor.html#selectolax.lexbor.LexborHTMLParser.css_first)
 and [first-match callback](https://github.com/rushter/selectolax/blob/master/selectolax/lexbor/selection.pxi)
 stop traversal after a match. GroveDOM currently collects the base query before
@@ -95,8 +97,11 @@ Scalar extraction also has descriptor getters and callback observations to
 preserve. An ordinary `$('a').first()` has already executed its query, so changing
 `first()` alone cannot help. Lexbor's `MATCH_FIRST` option, already enabled here,
 deduplicates selector-list matches for one node; it does not stop the tree walk.
-The inspected MDN/engine sources do not establish a hot scalar-extraction or
-positional-first workload, so this is a separate workload candidate.
+The inspected MDN/engine sources did not establish a hot scalar-extraction or
+positional-first workload. The December 5 implementation was tested and
+discarded after broader workload regressions; see the
+[experiment results](history/library-experiments.md). Revisit only with a
+different design or new workload evidence.
 
 **Cheap predicate ordering and structural caches remain conditional.**
 css-select's [rule ordering](https://github.com/fb55/css-select/blob/master/src/helpers/selectors.ts)
