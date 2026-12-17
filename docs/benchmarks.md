@@ -8,6 +8,19 @@ compatible parser configuration, with acceptable sustained memory. Include
 bindings, callbacks, serialization and disposal. Whole-downloader elapsed time
 and browser timings answer different questions.
 
+## Stable `has()` target reuse, 2026-12-17
+
+The non-string `Selection.has()` path now resolves a `NodeHandle` or selection
+target once per call. Getter-backed arrays retain per-root resolution so their
+observable behavior stays unchanged. A bounded pooled-Wasm screen over 2,000
+section roots and one stable target measured 134.5 ms before the change and
+29.3 ms after it for 120 timed calls, after a 20-call warm-up. This is a
+targeted synthetic result and does not establish a general workload speedup or
+the 100× goal. Direct method, benchmark workload, custom-selector and relative
+`:has()` tests passed in split runner-capped batches. The single full-suite
+launch exceeded the runner's 45-second and sampled RSS guard, so it was not
+used as a qualification result.
+
 ## Binary metadata trim, 2026-12-16
 
 The release Wasm contained DWARF custom sections in addition to its function
