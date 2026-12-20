@@ -29,7 +29,7 @@ did not show a consistent direction. The only runtime change in `2faff8d`
 removed two own cache defaults from every node record in favor of a shared
 prototype. Commit `374f3f4` reverts that unqualified change and restores the
 runtime source at `e465348`. Keep both reports separate in the
-[release benchmark history](history/release-benchmarks.md#015-supplied-ci-reports-for-e465348-and-2faff8d).
+[release benchmark history](history/release-benchmarks.md#015-supplied-ci-reports-for-3764dc5-e465348-and-2faff8d).
 
 The restored source passed all 3,020 local Wasm cases (2,969 passed, 51
 skipped) and native cases (2,957 passed, 63 skipped), with no failures. The

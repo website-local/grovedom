@@ -10,7 +10,7 @@ and browser timings answer different questions.
 
 The supplied 0.1.5 CI reports and the local rollback of the unqualified
 `2faff8d` wrapper-record change are recorded in the
-[release benchmark history](history/release-benchmarks.md#015-supplied-ci-reports-for-e465348-and-2faff8d).
+[release benchmark history](history/release-benchmarks.md#015-supplied-ci-reports-for-3764dc5-e465348-and-2faff8d).
 Hosted CI for the rollback commit remains unconfirmed.
 
 ## Stable `has()` target reuse, 2026-12-17

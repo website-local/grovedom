@@ -3,15 +3,57 @@
 These reported CI and browser runs retain each checkpoint's publication status.
 See the [current summary](../benchmarks.md) for readiness.
 
-## 0.1.5 supplied CI reports for `e465348` and `2faff8d`
+## 0.1.5 supplied CI reports for `3764dc5`, `e465348` and `2faff8d`
 
-Both supplied reports identify current 0.1.5, latest published 0.1.4 and
+All three supplied reports identify current 0.1.5, latest published 0.1.4 and
 Cheerio 1.2.0. They use pooled Wasm heaps and the shared browser workload, with
 compatible `load()` and fast `loadFast()` in separate module graphs. Ratios are
 reference/current elapsed time. Values above one favor the current mode. The
 reports did not include run URLs, artifact hashes, raw timing slots or order
 breakdowns. Keep them separate; their intervals are per-run diagnostics and do
-not qualify the source change between runs.
+not qualify the source change between runs. The `3764dc5` report is transcribed
+below from the supplied table.
+
+### `3764dc5`
+
+| Case | Current mode | Reference/current (paired) | Raw | Probe-filtered | Filtered 95% bounds | Kept/complete blocks |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| articles-120 | compatible | released Wasm | 1.012× | 1.012× | 0.999× – 1.023× | 21/21 |
+| articles-120 | compatible | Cheerio default | 4.310× | 4.310× | 4.198× – 4.397× | 21/21 |
+| articles-120 | compatible | Cheerio htmlparser2 | 2.964× | 2.964× | 2.927× – 3.077× | 21/21 |
+| articles-120 | compatible | identical Wasm control | 0.998× | 0.998× | 0.978× – 1.090× | 21/21 |
+| articles-120 | fast | released Wasm | 1.085× | 1.085× | 1.038× – 1.108× | 21/21 |
+| articles-120 | fast | Cheerio default | 4.545× | 4.545× | 4.426× – 4.674× | 21/21 |
+| articles-120 | fast | Cheerio htmlparser2 | 3.209× | 3.209× | 3.113× – 3.354× | 21/21 |
+| articles-120 | fast | identical fast Wasm control | 0.988× | 0.988× | 0.963× – 1.008× | 21/21 |
+| articles-120 | fast | current Wasm | 1.088× | 1.088× | 1.081× – 1.108× | 21/21 |
+| articles-600 | compatible | released Wasm | 1.033× | 1.033× | 0.980× – 1.048× | 21/21 |
+| articles-600 | compatible | Cheerio default | 7.075× | 7.075× | 6.761× – 7.222× | 21/21 |
+| articles-600 | compatible | Cheerio htmlparser2 | 5.354× | 5.354× | 5.137× – 5.493× | 21/21 |
+| articles-600 | compatible | identical Wasm control | 0.959× | 0.959× | 0.952× – 0.995× | 21/21 |
+| articles-600 | fast | released Wasm | 1.097× | 1.097× | 1.056× – 1.128× | 21/21 |
+| articles-600 | fast | Cheerio default | 7.499× | 7.499× | 7.361× – 7.719× | 21/21 |
+| articles-600 | fast | Cheerio htmlparser2 | 5.755× | 5.755× | 5.594× – 5.910× | 21/21 |
+| articles-600 | fast | identical fast Wasm control | 1.021× | 1.021× | 0.963× – 1.036× | 21/21 |
+| articles-600 | fast | current Wasm | 1.099× | 1.099× | 1.053× – 1.120× | 21/21 |
+| sitemap-600 | compatible | released Wasm | 0.953× | 0.953× | 0.870× – 1.057× | 21/21 |
+| sitemap-600 | compatible | Cheerio default | 4.378× | 4.378× | 4.007× – 4.591× | 21/21 |
+| sitemap-600 | compatible | Cheerio htmlparser2 | 4.535× | 4.535× | 3.941× – 4.592× | 21/21 |
+| sitemap-600 | compatible | identical Wasm control | 0.989× | 0.989× | 0.983× – 1.154× | 22/22 |
+| sitemap-600 | fast | released Wasm | 0.954× | 0.954× | 0.945× – 1.080× | 22/22 |
+| sitemap-600 | fast | Cheerio default | 4.196× | 4.196× | 3.785× – 4.442× | 22/22 |
+| sitemap-600 | fast | Cheerio htmlparser2 | 4.419× | 4.419× | 3.686× – 4.543× | 22/22 |
+| sitemap-600 | fast | identical fast Wasm control | 0.990× | 0.988× | 0.840× – 1.000× | 21/22 |
+| sitemap-600 | fast | current Wasm | 1.035× | 1.035× | 1.014× – 1.155× | 22/22 |
+| svg-300 | compatible | released Wasm | 0.927× | 0.927× | 0.857× – 1.006× | 22/22 |
+| svg-300 | compatible | Cheerio default | 3.076× | 3.076× | 2.810× – 3.158× | 22/22 |
+| svg-300 | compatible | Cheerio htmlparser2 | 3.109× | 3.109× | 3.010× – 3.172× | 22/22 |
+| svg-300 | compatible | identical Wasm control | 0.997× | 0.997× | 0.989× – 1.006× | 22/22 |
+| svg-300 | fast | released Wasm | 0.861× | 0.861× | 0.839× – 0.946× | 22/22 |
+| svg-300 | fast | Cheerio default | 3.107× | 3.107× | 2.775× – 3.173× | 22/22 |
+| svg-300 | fast | Cheerio htmlparser2 | 3.120× | 3.120× | 2.741× – 3.160× | 22/22 |
+| svg-300 | fast | identical fast Wasm control | 1.000× | 1.000× | 0.987× – 1.019× | 22/22 |
+| svg-300 | fast | current Wasm | 1.030× | 1.030× | 1.011× – 1.407× | 21/21 |
 
 ### `e465348`
 
@@ -94,6 +136,42 @@ not qualify the source change between runs.
 | svg-300 | fast | Cheerio htmlparser2 | 3.158× | 3.158× | 3.105× – 3.192× | 33/33 |
 | svg-300 | fast | identical fast Wasm control | 1.005× | 1.004× | 0.985× – 1.028× | 32/33 |
 | svg-300 | fast | current Wasm | 1.030× | 1.030× | 1.023× – 1.050× | 33/33 |
+
+### Displayed medians across the three reports
+
+The cells below list the probe-filtered reference/current point estimates in
+report order. These are comparisons of displayed medians only, not before/after
+timing ratios. Against `3764dc5`, `2faff8d` has higher displayed point estimates in
+six of eight Cheerio-default rows, seven of eight Cheerio-htmlparser2 rows and
+seven of eight released-Wasm rows. Against `e465348`, the displayed
+Cheerio-default and htmlparser2 ratios for articles-120 and both SVG modes are
+lower in the `2faff8d` report. Articles-600 Cheerio-default ratios are higher,
+while its htmlparser2 ratios are lower. Sitemap default-Cheerio ratios are
+lower, while sitemap htmlparser2 ratios are higher. These cross-run patterns
+are useful to identify where to focus a same-source benchmark. They do not
+establish that the wrapper change caused the movement.
+
+| Case | Mode | Released Wasm, 3764 / e465 / 2faff | Cheerio default, 3764 / e465 / 2faff | Cheerio htmlparser2, 3764 / e465 / 2faff |
+| --- | --- | ---: | ---: | ---: |
+| articles-120 | compatible | 1.012 / 0.983 / 1.020 | 4.310 / 4.821 / 4.373 | 2.964 / 3.257 / 3.032 |
+| articles-120 | fast | 1.085 / 1.071 / 1.105 | 4.545 / 4.884 / 4.710 | 3.209 / 3.448 / 3.253 |
+| articles-600 | compatible | 1.033 / 1.019 / 1.013 | 7.075 / 7.871 / 8.114 | 5.354 / 6.047 / 5.716 |
+| articles-600 | fast | 1.097 / 1.093 / 1.129 | 7.499 / 8.367 / 8.523 | 5.755 / 6.463 / 6.176 |
+| sitemap-600 | compatible | 0.953 / 1.008 / 0.987 | 4.378 / 4.499 / 4.422 | 4.535 / 4.592 / 4.615 |
+| sitemap-600 | fast | 0.954 / 1.000 / 0.977 | 4.196 / 4.128 / 4.069 | 4.419 / 4.355 / 4.597 |
+| svg-300 | compatible | 0.927 / 0.977 / 1.017 | 3.076 / 3.192 / 2.915 | 3.109 / 3.260 / 3.061 |
+| svg-300 | fast | 0.861 / 0.957 / 0.954 | 3.107 / 3.291 / 3.134 | 3.120 / 3.251 / 3.158 |
+
+| Case | Mode | Identical-code control, 3764 / e465 / 2faff | Current Wasm, 3764 / e465 / 2faff |
+| --- | --- | ---: | ---: |
+| articles-120 | compatible | 0.998 / 0.987 / 1.004 | — |
+| articles-120 | fast | 0.988 / 0.990 / 0.995 | 1.088 / 1.107 / 1.092 |
+| articles-600 | compatible | 0.959 / 1.031 / 0.975 | — |
+| articles-600 | fast | 1.021 / 0.997 / 1.000 | 1.099 / 1.101 / 1.061 |
+| sitemap-600 | compatible | 0.989 / 0.997 / 1.001 | — |
+| sitemap-600 | fast | 0.988 / 0.978 / 0.980 | 1.035 / 1.029 / 1.025 |
+| svg-300 | compatible | 0.997 / 0.996 / 0.984 | — |
+| svg-300 | fast | 1.000 / 0.993 / 1.004 | 1.030 / 1.038 / 1.030 |
 
 The lower Cheerio point estimates on articles-120 and SVG in the `2faff8d`
 report warranted review. Identical-code controls also moved between reports.
