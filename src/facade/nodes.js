@@ -1,6 +1,11 @@
 import { alive, empty } from './common.js';
 export function createNodes(kernel, operations, isSelection, selection) {
     const { flush, read, edit, enqueue, attributes, attributeValue } = operations;
+    // Keep lazy cache defaults away from Object.prototype without storing two
+    // empty fields in every wrapper record. Used caches become own properties.
+    const nodeRecordPrototype = Object.create(null);
+    nodeRecordPrototype.dataType = undefined;
+    nodeRecordPrototype.attribs = null;
     function nodeIds(record) {
         if (record.ids) return record.ids;
         const ids = new Uint32Array(1);
@@ -127,7 +132,11 @@ export function createNodes(kernel, operations, isSelection, selection) {
         // records. These direct properties are unsupported internals. Materialize
         // a stable array only when an API needs one.
         constructor(state, id) {
-            this._state = { state, ids: null, id, dataType: undefined, attribs: null };
+            const record = Object.create(nodeRecordPrototype);
+            record.state = state;
+            record.ids = null;
+            record.id = id;
+            this._state = record;
         }
         get name() { const { state, id } = this._state; return read(state, id, 5); }
         get type() {
