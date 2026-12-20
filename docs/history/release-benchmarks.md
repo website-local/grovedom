@@ -3,6 +3,108 @@
 These reported CI and browser runs retain each checkpoint's publication status.
 See the [current summary](../benchmarks.md) for readiness.
 
+## 0.1.5 supplied CI reports for `e465348` and `2faff8d`
+
+Both supplied reports identify current 0.1.5, latest published 0.1.4 and
+Cheerio 1.2.0. They use pooled Wasm heaps and the shared browser workload, with
+compatible `load()` and fast `loadFast()` in separate module graphs. Ratios are
+reference/current elapsed time. Values above one favor the current mode. The
+reports did not include run URLs, artifact hashes, raw timing slots or order
+breakdowns. Keep them separate; their intervals are per-run diagnostics and do
+not qualify the source change between runs.
+
+### `e465348`
+
+| Case | Current mode | Reference/current (paired) | Raw | Probe-filtered | Filtered 95% bounds | Kept/complete blocks |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| articles-120 | compatible | released Wasm | 0.983× | 0.983× | 0.941× – 1.005× | 30/30 |
+| articles-120 | compatible | Cheerio default | 4.821× | 4.821× | 4.647× – 4.911× | 30/30 |
+| articles-120 | compatible | Cheerio htmlparser2 | 3.257× | 3.257× | 3.112× – 3.309× | 30/30 |
+| articles-120 | compatible | identical Wasm control | 0.987× | 0.987× | 0.973× – 0.995× | 29/29 |
+| articles-120 | fast | released Wasm | 1.071× | 1.071× | 1.065× – 1.083× | 29/29 |
+| articles-120 | fast | Cheerio default | 4.884× | 4.884× | 4.809× – 5.056× | 29/29 |
+| articles-120 | fast | Cheerio htmlparser2 | 3.448× | 3.448× | 3.388× – 3.522× | 29/29 |
+| articles-120 | fast | identical fast Wasm control | 0.990× | 0.990× | 0.976× – 0.996× | 29/29 |
+| articles-120 | fast | current Wasm | 1.107× | 1.107× | 1.100× – 1.118× | 29/29 |
+| articles-600 | compatible | released Wasm | 1.019× | 1.019× | 0.970× – 1.058× | 29/29 |
+| articles-600 | compatible | Cheerio default | 7.871× | 7.871× | 7.633× – 8.020× | 29/29 |
+| articles-600 | compatible | Cheerio htmlparser2 | 6.047× | 6.047× | 5.916× – 6.204× | 29/29 |
+| articles-600 | compatible | identical Wasm control | 1.031× | 1.031× | 0.966× – 1.045× | 29/29 |
+| articles-600 | fast | released Wasm | 1.093× | 1.093× | 1.040× – 1.112× | 29/29 |
+| articles-600 | fast | Cheerio default | 8.367× | 8.367× | 8.223× – 8.607× | 29/29 |
+| articles-600 | fast | Cheerio htmlparser2 | 6.463× | 6.463× | 6.327× – 6.616× | 29/29 |
+| articles-600 | fast | identical fast Wasm control | 0.997× | 0.997× | 0.973× – 1.043× | 29/29 |
+| articles-600 | fast | current Wasm | 1.101× | 1.101× | 1.054× – 1.138× | 29/29 |
+| sitemap-600 | compatible | released Wasm | 1.008× | 1.008× | 0.969× – 1.066× | 29/29 |
+| sitemap-600 | compatible | Cheerio default | 4.499× | 4.499× | 4.058× – 4.676× | 29/29 |
+| sitemap-600 | compatible | Cheerio htmlparser2 | 4.592× | 4.592× | 4.484× – 4.665× | 29/29 |
+| sitemap-600 | compatible | identical Wasm control | 0.997× | 0.997× | 0.994× – 1.020× | 29/29 |
+| sitemap-600 | fast | released Wasm | 1.000× | 1.000× | 0.965× – 1.134× | 29/29 |
+| sitemap-600 | fast | Cheerio default | 4.128× | 4.128× | 3.814× – 4.333× | 29/29 |
+| sitemap-600 | fast | Cheerio htmlparser2 | 4.355× | 4.355× | 3.694× – 4.606× | 29/29 |
+| sitemap-600 | fast | identical fast Wasm control | 0.978× | 0.978× | 0.846× – 0.998× | 29/29 |
+| sitemap-600 | fast | current Wasm | 1.029× | 1.029× | 1.016× – 1.159× | 29/29 |
+| svg-300 | compatible | released Wasm | 0.977× | 0.977× | 0.925× – 1.016× | 29/29 |
+| svg-300 | compatible | Cheerio default | 3.192× | 3.192× | 3.144× – 3.296× | 29/29 |
+| svg-300 | compatible | Cheerio htmlparser2 | 3.260× | 3.260× | 3.179× – 3.298× | 30/30 |
+| svg-300 | compatible | identical Wasm control | 0.996× | 0.996× | 0.989× – 1.011× | 30/30 |
+| svg-300 | fast | released Wasm | 0.957× | 0.957× | 0.923× – 0.985× | 30/30 |
+| svg-300 | fast | Cheerio default | 3.291× | 3.291× | 3.224× – 3.341× | 30/30 |
+| svg-300 | fast | Cheerio htmlparser2 | 3.251× | 3.251× | 3.185× – 3.291× | 30/30 |
+| svg-300 | fast | identical fast Wasm control | 0.993× | 0.993× | 0.988× – 1.001× | 30/30 |
+| svg-300 | fast | current Wasm | 1.038× | 1.038× | 1.030× – 1.057× | 30/30 |
+
+### `2faff8d`
+
+| Case | Current mode | Reference/current (paired) | Raw | Probe-filtered | Filtered 95% bounds | Kept/complete blocks |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| articles-120 | compatible | released Wasm | 1.020× | 1.020× | 1.009× – 1.034× | 33/33 |
+| articles-120 | compatible | Cheerio default | 4.311× | 4.373× | 3.945× – 4.550× | 32/33 |
+| articles-120 | compatible | Cheerio htmlparser2 | 3.027× | 3.032× | 2.834× – 3.130× | 32/33 |
+| articles-120 | compatible | identical Wasm control | 1.004× | 1.004× | 0.996× – 1.019× | 33/33 |
+| articles-120 | fast | released Wasm | 1.105× | 1.105× | 1.087× – 1.110× | 33/33 |
+| articles-120 | fast | Cheerio default | 4.710× | 4.710× | 4.586× – 4.736× | 32/33 |
+| articles-120 | fast | Cheerio htmlparser2 | 3.253× | 3.253× | 3.220× – 3.342× | 33/33 |
+| articles-120 | fast | identical fast Wasm control | 0.995× | 0.995× | 0.975× – 1.011× | 32/33 |
+| articles-120 | fast | current Wasm | 1.092× | 1.092× | 1.084× – 1.097× | 33/33 |
+| articles-600 | compatible | released Wasm | 1.013× | 1.013× | 0.979× – 1.061× | 33/33 |
+| articles-600 | compatible | Cheerio default | 8.114× | 8.114× | 7.843× – 8.272× | 33/33 |
+| articles-600 | compatible | Cheerio htmlparser2 | 5.716× | 5.716× | 5.664× – 5.874× | 33/33 |
+| articles-600 | compatible | identical Wasm control | 0.975× | 0.975× | 0.965× – 1.056× | 33/33 |
+| articles-600 | fast | released Wasm | 1.129× | 1.129× | 1.074× – 1.136× | 32/32 |
+| articles-600 | fast | Cheerio default | 8.523× | 8.523× | 8.274× – 8.808× | 32/32 |
+| articles-600 | fast | Cheerio htmlparser2 | 6.176× | 6.176× | 5.952× – 6.271× | 32/32 |
+| articles-600 | fast | identical fast Wasm control | 1.000× | 1.000× | 0.952× – 1.046× | 32/32 |
+| articles-600 | fast | current Wasm | 1.061× | 1.061× | 1.034× – 1.124× | 32/32 |
+| sitemap-600 | compatible | released Wasm | 0.970× | 0.987× | 0.935× – 1.127× | 31/32 |
+| sitemap-600 | compatible | Cheerio default | 4.413× | 4.422× | 3.905× – 4.576× | 31/32 |
+| sitemap-600 | compatible | Cheerio htmlparser2 | 4.615× | 4.615× | 4.519× – 4.663× | 32/32 |
+| sitemap-600 | compatible | identical Wasm control | 1.001× | 1.001× | 0.984× – 1.050× | 32/32 |
+| sitemap-600 | fast | released Wasm | 0.976× | 0.977× | 0.870× – 1.042× | 31/32 |
+| sitemap-600 | fast | Cheerio default | 4.069× | 4.069× | 3.561× – 4.306× | 32/32 |
+| sitemap-600 | fast | Cheerio htmlparser2 | 4.597× | 4.597× | 4.432× – 4.678× | 32/32 |
+| sitemap-600 | fast | identical fast Wasm control | 0.980× | 0.980× | 0.812× – 0.999× | 32/32 |
+| sitemap-600 | fast | current Wasm | 1.025× | 1.025× | 0.999× – 1.069× | 32/32 |
+| svg-300 | compatible | released Wasm | 1.007× | 1.017× | 0.906× – 1.039× | 31/32 |
+| svg-300 | compatible | Cheerio default | 2.915× | 2.915× | 2.746× – 3.068× | 32/32 |
+| svg-300 | compatible | Cheerio htmlparser2 | 3.083× | 3.061× | 2.952× – 3.114× | 30/32 |
+| svg-300 | compatible | identical Wasm control | 0.984× | 0.984× | 0.971× – 1.017× | 32/32 |
+| svg-300 | fast | released Wasm | 0.954× | 0.954× | 0.872× – 1.061× | 32/32 |
+| svg-300 | fast | Cheerio default | 3.134× | 3.134× | 2.727× – 3.190× | 33/33 |
+| svg-300 | fast | Cheerio htmlparser2 | 3.158× | 3.158× | 3.105× – 3.192× | 33/33 |
+| svg-300 | fast | identical fast Wasm control | 1.005× | 1.004× | 0.985× – 1.028× | 32/33 |
+| svg-300 | fast | current Wasm | 1.030× | 1.030× | 1.023× – 1.050× | 33/33 |
+
+The lower Cheerio point estimates on articles-120 and SVG in the `2faff8d`
+report warranted review. Identical-code controls also moved between reports.
+The only runtime change in `2faff8d` removed own `dataType` and `attribs`
+defaults from each node record and placed them on a shared prototype. A raw
+same-process comparison of parent and candidate blocks was mixed, and a second
+constructor and repeated-input trial also failed to produce a consistent raw
+advantage. Commit `374f3f4` reverts the wrapper-record change, restoring the
+runtime source from `e465348`. This local result is not a new hosted benchmark;
+CI must qualify `374f3f4` before release.
+
 ## 0.1.4 release CI
 
 Reported on 2026-11-15 in the corrected `aaf989b` release context. The user

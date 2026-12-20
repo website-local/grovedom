@@ -20,6 +20,25 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
+### 0.1.5 CI regression review and rollback, 2026-12-20
+
+The supplied CI reports for `e465348` and `2faff8d` show lower Cheerio ratios
+on articles-120 and SVG in the latter run. They are separate hosted runs, and
+their identical-code controls also moved. A local raw parent/candidate replay
+did not show a consistent direction. The only runtime change in `2faff8d`
+removed two own cache defaults from every node record in favor of a shared
+prototype. Commit `374f3f4` reverts that unqualified change and restores the
+runtime source at `e465348`. Keep both reports separate in the
+[release benchmark history](history/release-benchmarks.md#015-supplied-ci-reports-for-e465348-and-2faff8d).
+
+The restored source passed all 3,020 local Wasm cases (2,969 passed, 51
+skipped) and native cases (2,957 passed, 63 skipped), with no failures. The
+wide-form native case ran under the reviewed larger memory cap. Portable
+browser checks passed 810 cases with 35 skips in both current and fallback
+modes, and 170 release contracts passed. Hosted CI for `374f3f4` remains
+unconfirmed. This rollback does not establish a performance gain or qualify
+the current-package MDN adoption gate.
+
 ### December 17 bounded `index(array)` optimization
 
 All 93 test files passed individually against the updated JavaScript façade.
