@@ -25,6 +25,28 @@ test('universal filtering keeps duplicate elements and validates the entire snap
   } finally { kernel.dispose(owner); }
 });
 
+test('tag and attribute presence queries resolve new names and recheck live elements', () => {
+  const trace = open => {
+    const $ = open('<main><a id="old" href></a><a id="new"><i href id="child"></i></a>' +
+      '<section><a id="nested" href="#"></a></section></main>');
+    try {
+      const selectors = ['a[href]', 'A[HREF]', 'a[hre\\66]', 'a[href=""]', 'a [href]',
+        'a[href][id]', 'a[data-added]', 'future-tag[data-added]'];
+      const observe = () => selectors.map(selector => names($, $(selector)));
+      const result = [observe()];
+      $('#old').removeAttr('href');
+      $('#new').attr('href', '').attr('data-added', 'yes');
+      result.push(observe());
+      $('main').append('<future-tag id="late" data-added></future-tag>');
+      result.push(observe());
+      const section = $('section').remove();
+      result.push(names($, section.find('a[href]')), names($, $('main').find('a[href]')));
+      return result;
+    } finally { $.dispose?.(); }
+  };
+  assert.deepEqual(trace(load), trace(cheerio));
+});
+
 test('tag lists keep exact names and reactivate non-tag branches', () => {
   const trace = open => {
     const $ = open('<main><div id="a"></div><template><b id="b"></b></template>' +

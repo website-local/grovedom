@@ -123,16 +123,29 @@ static lxb_status_t gd_find_compatibility(gd_document *doc, lxb_dom_node_t *root
     return LXB_STATUS_OK;
 }
 
-static lxb_status_t gd_find_tag(gd_document *doc, lxb_dom_node_t *root, lxb_tag_id_t tag, int cross_fragments) {
-    /* A single tag has no ancestor conditions. Keep the same scope and preorder
-     * rules, without fragment-parent changes or a general matcher per node. */
+/* For tag[attr], both tests apply to the same element. Inspect the parsed
+ * selectors so escapes, comments, and invalid CSS keep the parser's rules. */
+static int gd_tag_with_attribute(const lxb_css_selector_list_t *plan) {
+    const lxb_css_selector_t *tag = plan->first, *attr = plan->last;
+    return !plan->next && tag->next == attr &&
+        tag->type == LXB_CSS_SELECTOR_TYPE_ELEMENT && attr->type == LXB_CSS_SELECTOR_TYPE_ATTRIBUTE &&
+        attr->combinator == LXB_CSS_SELECTOR_COMBINATOR_CLOSE && !tag->ns.length && !attr->ns.length &&
+        !attr->u.attribute.value.data;
+}
+
+static inline lxb_status_t gd_find_tag(gd_document *doc, lxb_dom_node_t *root, lxb_tag_id_t tag,
+    const lxb_dom_attr_data_t *attribute, int cross_fragments) {
+    /* Neither a single tag nor tag[attr] has ancestor conditions. Keep
+     * the same scope and preorder rules without a general matcher per node. */
     for (lxb_dom_node_t *start = root->first_child; start; start = start->next) {
         if (start->type != LXB_DOM_NODE_TYPE_ELEMENT) continue;
         lxb_dom_node_t *node = start;
         for (;;) {
             if (node->type == LXB_DOM_NODE_TYPE_ELEMENT) {
                 GD_PROFILE_ADD(GP_GUARD_NODES, 1);
-                if (node->local_name == tag && gd_selector_tag_case(doc, node)) {
+                if (node->local_name == tag && (attribute
+                    ? lxb_dom_element_attr_by_id(lxb_dom_interface_element(node), attribute->attr_id) != NULL
+                    : gd_selector_tag_case(doc, node))) {
                     GD_PROFILE_ADD(GP_GUARD_CANDIDATES, 1);
                     lxb_status_t status = gd_collect(node, 0, doc);
                     if (status != LXB_STATUS_OK) return status;
@@ -145,6 +158,23 @@ static lxb_status_t gd_find_tag(gd_document *doc, lxb_dom_node_t *root, lxb_tag_
         }
     }
     return LXB_STATUS_OK;
+}
+
+/* Keep the extra traversal out of gk_query. Inlining both walks slowed
+ * plain tag searches on Wasm. Only ordinary finds reach this point. */
+__attribute__((noinline)) static lxb_status_t gd_find_plan(gd_document *doc,
+    lxb_dom_node_t *root, lxb_css_selector_list_t *plan) {
+    if (doc->xml || !gd_tag_with_attribute(plan))
+        return lxb_selectors_find(doc->selectors, root, plan, gd_collect, doc);
+
+    /* Use the same IDs as the general matcher. A name missing when we
+     * cached the plan can appear after an insertion, rename or write. */
+    lxb_tag_id_t tag = lxb_tag_id_by_name(doc->html->dom_document.tags,
+        plan->first->name.data, plan->first->name.length);
+    if (!tag) return LXB_STATUS_OK;
+    const lxb_dom_attr_data_t *attr = lxb_dom_attr_data_by_local_name(doc->html->dom_document.attrs,
+        plan->last->name.data, plan->last->name.length);
+    return attr ? gd_find_tag(doc, root, tag, attr, 0) : LXB_STATUS_OK;
 }
 
 static lxb_status_t gd_mark_match(lxb_dom_node_t *node, lxb_css_selector_specificity_t specificity, void *context) {
@@ -400,11 +430,11 @@ const gd_result *gk_query(gd_document *doc, const uint32_t *ids, size_t count, i
                 else status = gd_collect(node, 0, doc);
             }
         }
-        else if (simple_tag) status = gd_find_tag(doc, node, simple_tag, cross_fragments);
+        else if (simple_tag) status = gd_find_tag(doc, node, simple_tag, NULL, cross_fragments);
         else if (match) status = (doc->templates || doc->selector_custom || doc->selector_guard) ? gd_match_template(doc, node, gd_fragment_boundary(node->parent), plan) : lxb_selectors_match_node(doc->selectors, node, plan, gd_collect, doc);
         else if (doc->selector_custom || doc->selector_guard) status = gd_find_compatibility(doc, node, plan, cross_fragments);
         else if (doc->templates) status = cross_fragments ? gd_find_templates(doc, node, plan) : gd_find_fragment(doc, node, plan, gd_collect);
-        else status = lxb_selectors_find(doc->selectors, node, plan, gd_collect, doc);
+        else status = gd_find_plan(doc, node, plan);
         doc->html->dom_document.compat_mode = mode;
         if (status != LXB_STATUS_OK || doc->error_code) {
             doc->selector_context = (gd_selector_context) {0};

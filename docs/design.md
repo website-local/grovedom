@@ -197,6 +197,11 @@ costs and the reasons to keep the command format and flush boundaries.
   tokens from array getters are resolved before reading the class. Arrays,
   strings with surrogate code units, whole-class toggles and large removals
   retain their JavaScript handling.
+- For a single HTML selector such as `a[href]`, the kernel checks attribute
+  presence on matching tags during the existing descendant walk. Each find
+  resolves the parsed names again so a cached query sees later insertions
+  and edits. Value comparisons, XML, templates and selectors that need
+  compatibility matching keep their existing evaluators.
 - Selector guards can reject a child-selector branch using a necessary
   atom on its immediate parent. A tag mask can reject candidates only when
   every active branch requires a tag. Exact checks resolve collisions and

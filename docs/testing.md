@@ -20,6 +20,21 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
+### HTML attribute presence queries, 2026-12-26
+
+The [selector regression test](../test/selector-guards.test.mjs) compares
+cached `tag[attr]` queries with Cheerio after attribute edits, insertion of
+a previously unknown tag and detaching a subtree. It also distinguishes
+presence from an empty value and a descendant combinator.
+
+All 93 files passed on each backend. Pooled Wasm passed 2,992 cases with
+51 skips and native passed 2,979 with 64 skips. Each backend completed
+400 seeded cases in both execution modes with zero live documents or
+backing bytes at exit. In a local extension of the native fault harness,
+a 300-match `p[data-x]` query recovered from five injected allocation
+failures. Staged packages passed the Node, worker and browser-module
+contracts. Both browser VM modes passed 810 cases with 35 skips each.
+
 ### Attribute follow-up, 2026-12-26
 
 The [queue and name changes](history/attribute-followup-2026-12-26.md)
@@ -69,8 +84,8 @@ tests cover buffer growth with unchanged UTF-8 submission lengths.
 
 The local Wasm build used Clang 19.1.7, ThinLTO, `-O3`, WASI 25.0 and the
 pinned patched Lexbor source. Its imports, exports and target features
-matched the original module. The December 26 C changes apply only to
-Wasm. The December 25 native sanitizer results do not cover the new
+matched the original module. The C changes for this follow-up apply
+only to Wasm. The December 25 native sanitizer results do not cover the new
 Wasm path. The [full type checks](#traversal-and-selector-review-2026-12-25)
 remain open.
 
