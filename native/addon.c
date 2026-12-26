@@ -206,6 +206,29 @@ static napi_value gd_traverse(napi_env env, napi_callback_info info) {
     if (!gd_typed(env, args[1], napi_uint32_array, (void **) &ids, &count)) return gd_finish(env, doc, NULL);
     return gd_value(env, doc, gk_traverse(doc, ids, count, axis));
 }
+
+/* napi_get_value_uint32 truncates fractions and wraps out-of-range numbers.
+ * Reject those before they can select a different node or traversal axis. */
+static bool gd_exact_uint32(napi_env env, napi_value value, uint32_t *out) {
+    double number;
+    if (napi_get_value_double(env, value, &number) != napi_ok || !(number >= 0 && number <= UINT32_MAX))
+        return false;
+    *out = (uint32_t) number;
+    return *out == number;
+}
+
+static napi_value gd_traverse_node(napi_env env, napi_callback_info info) {
+    napi_value args[3];
+    if (!gd_arguments(env, info, 3, args)) return NULL;
+    gd_document *doc = gd_owner(env, args[0], 0);
+    if (!doc) return NULL;
+    uint32_t axis, node;
+    if (!gd_exact_uint32(env, args[2], &axis))
+        return gd_finish(env, doc, gd_error(env, "ERR_GROVEDOM_ARGUMENT", "Expected traversal axis"));
+    if (!gd_exact_uint32(env, args[1], &node))
+        return gd_finish(env, doc, gd_error(env, "ERR_GROVEDOM_ARGUMENT", "Expected a node ID"));
+    return gd_value(env, doc, gk_traverse(doc, &node, 1, axis));
+}
 static napi_value gd_until(napi_env env, napi_callback_info info) {
     napi_value args[5];
     if (!gd_arguments(env, info, 5, args)) return NULL;
@@ -321,6 +344,7 @@ NAPI_MODULE_INIT() {
         { "read", NULL, gd_read, NULL, NULL, NULL, napi_default, NULL },
         { "observe", NULL, gd_observe, NULL, NULL, NULL, napi_default, NULL },
         { "traverse", NULL, gd_traverse, NULL, NULL, NULL, napi_default, NULL },
+        { "traverseNode", NULL, gd_traverse_node, NULL, NULL, NULL, napi_default, NULL },
         { "until", NULL, gd_until, NULL, NULL, NULL, napi_default, NULL },
         { "execute", NULL, gd_execute, NULL, NULL, NULL, napi_default, NULL },
         { "edit", NULL, gd_edit, NULL, NULL, NULL, napi_default, NULL },

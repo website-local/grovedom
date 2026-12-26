@@ -11,6 +11,17 @@ for (const xml of [false, true]) for (const execution of ['buffered', 'direct'])
     });
   }
 
+  parity('repeated names survive collisions, removal and fragment replacement', $ => {
+    const prefix = 'data-' + 'x'.repeat(80);
+    const names = [prefix + 'A', prefix + 'a', 'data-雪', 'data-水'];
+    for (const name of names) $('i').attr(name, name);
+    const before = $('i').toString();
+    $('i').removeAttr(names.join(' '));
+    $('main').html('<i></i><i></i>');
+    for (const name of names.reverse()) $('i').attr(name, 'again-' + name);
+    return [before, $('i').toString()];
+  }, '<main><i></i><i></i></main>');
+
   parity('mutated attribute spellings retain distinct lowercase id/class values', $ => {
     const p = $('p'), handle = p[0];
     const queries = ['#old', '#new', '.original', '.added', '[title]', '[Title]'];

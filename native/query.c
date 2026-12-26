@@ -5,8 +5,13 @@ static lxb_dom_node_t *gd_fragment_boundary(lxb_dom_node_t *node) {
     return node;
 }
 
-static int gd_covered_root(gd_document *doc, const uint32_t *ids, size_t count, size_t index, int cross_fragments) {
-    for (size_t i = 0; i < index; i++) if (ids[i] == ids[index]) return 1;
+static int gd_covered_root(gd_document *doc, const uint32_t *ids, size_t count, size_t index,
+    int cross_fragments, int indexed) {
+    if (indexed) {
+        if (doc->nodes[ids[index]].order != index) return 1;
+    } else {
+        for (size_t i = 0; i < index; i++) if (ids[i] == ids[index]) return 1;
+    }
     if (!cross_fragments && doc->nodes[ids[index]].node->type == LXB_DOM_NODE_TYPE_DOCUMENT_FRAGMENT) return 0;
     for (lxb_dom_node_t *child = doc->nodes[ids[index]].node, *parent = child->parent; parent; child = parent, parent = parent->parent) {
         /* An element-only find does not enter template contents. A containing
@@ -14,8 +19,12 @@ static int gd_covered_root(gd_document *doc, const uint32_t *ids, size_t count, 
         if (!cross_fragments && parent->type == LXB_DOM_NODE_TYPE_DOCUMENT_FRAGMENT) break;
         /* find starts at element children. A template root has a fragment
          * child, so it cannot cover an explicitly supplied inner context. */
-        if (child->type == LXB_DOM_NODE_TYPE_ELEMENT)
+        if (child->type != LXB_DOM_NODE_TYPE_ELEMENT) continue;
+        if (indexed) {
+            if (gd_query_root_member(doc, ids, count, parent)) return 1;
+        } else {
             for (size_t i = 0; i < count; i++) if (parent == doc->nodes[ids[i]].node) return 1;
+        }
     }
     return 0;
 }
@@ -44,7 +53,7 @@ size_t gd_query_order(gd_document *doc, const uint32_t *ids, size_t count, uint3
     for (size_t i = 0; i < count; i++) {
         /* Ordering keeps outer root ranks across attached raw fragments. If
          * this walk cannot place a marked match, the caller uses tree order. */
-        if (count > 1 && (doc->templates ? gd_covered_root(doc, ids, count, i, cross_fragments)
+        if (count > 1 && (doc->templates ? gd_covered_root(doc, ids, count, i, cross_fragments, 1)
             : gd_indexed_covered_root(doc, ids, count, i, 0))) continue;
         lxb_dom_node_t *root = doc->nodes[ids[i]].node;
         for (lxb_dom_node_t *start = root->first_child; start; start = start->next) {
@@ -310,6 +319,22 @@ const gd_result *gk_query(gd_document *doc, const uint32_t *ids, size_t count, i
     GD_PROFILE_SCOPE(GP_QUERY);
     if (!gd_begin(doc)) return NULL;
     if (!gd_valid_ids(doc, ids, count)) return gd_failed();
+    /* Relative selectors filter their roots with '*'. Membership depends
+     * only on node type. Keep duplicate elements in their original positions. */
+    if (match && doc->input.length == 1 && doc->input.data[0] == '*') {
+        gd_results_reset(doc);
+        for (size_t i = 0; i < count; i++) {
+            if (doc->nodes[ids[i]].node->type != LXB_DOM_NODE_TYPE_ELEMENT) continue;
+            if (match == GD_QUERY_ANY) return gd_result_set(doc, GD_NUMBER, NULL, 0, 1);
+            if (!gd_reserve((void **) &doc->results, &doc->result_capacity, doc->result_count + 1, sizeof(uint32_t))) {
+                gd_set_error(doc, "ERR_GROVEDOM_MEMORY", "Query result allocation failed");
+                return gd_failed();
+            }
+            doc->results[doc->result_count++] = ids[i];
+        }
+        if (match == GD_QUERY_ANY) return gd_result_set(doc, GD_NUMBER, NULL, 0, 0);
+        return gd_result_set(doc, GD_IDS, doc->results, doc->result_count, 0);
+    }
     int scoped = !match && gd_query_scoped(doc, ids, count);
     int template_scopes = doc->templates && scoped && count > 1;
     doc->selector_context = (gd_selector_context) {0};
@@ -337,21 +362,26 @@ const gd_result *gk_query(gd_document *doc, const uint32_t *ids, size_t count, i
      * matcher still requires an authorizing context inside each fragment.
      * Unscoped queries traverse fragments without that ancestry restriction. */
     int cross_fragments = doc->templates && !match && (!scoped || template_scopes);
-    if (scoped) doc->selector_context = count == 1 ?
-        (gd_selector_context) { .node = doc->nodes[ids[0]].node } : (gd_selector_context) { .ids = ids, .count = count };
-    int indexed_roots = !match && count > 1 && !doc->templates && count <= UINT32_MAX;
-    if (indexed_roots) {
+    const bool indexed = !match && count > 1 && count <= UINT32_MAX &&
+        (!doc->templates || (scoped && count > 32));
+    if (indexed) {
         /* Reverse assignment keeps the first occurrence of duplicate roots.
-         * Ordinary queries never otherwise use order, and no user callback or
-         * tree edit can run during a synchronous kernel query. */
+         * Multiple scoped template roots always use the compatibility matcher.
+         * Only the unscoped template evaluator borrows order for its matches. */
         for (size_t i = count; i-- > 0;) doc->nodes[ids[i]].order = (uint32_t) i;
+    }
+    if (scoped) {
+        /* The matcher must only use the index built for this query. */
+        doc->selector_context = count == 1
+            ? (gd_selector_context) { .node = doc->nodes[ids[0]].node }
+            : (gd_selector_context) { .ids = ids, .count = count, .indexed = indexed };
     }
     for (size_t i = 0; i < count; i++) {
         // Search a containing context once even when a descendant appears
         // earlier. Disjoint contexts still retain caller order, as in Cheerio.
-        if (!match && count > 1 && (indexed_roots
+        if (!match && count > 1 && (indexed && !doc->templates
             ? gd_indexed_covered_root(doc, ids, count, i, 1)
-            : gd_covered_root(doc, ids, count, i, cross_fragments))) continue;
+            : gd_covered_root(doc, ids, count, i, cross_fragments, indexed))) continue;
         lxb_dom_node_t *node = doc->nodes[ids[i]].node;
         if (match && node->type != LXB_DOM_NODE_TYPE_ELEMENT) continue;
         // Filtering a snapshot preserves duplicate entries and their positions.

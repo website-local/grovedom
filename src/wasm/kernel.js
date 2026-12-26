@@ -74,6 +74,20 @@ export function createWasmKernel(module, { heap = 'pool', poolSize = 8, poolMaxB
             state.words = new Uint32Array(buffer);
         }
     }
+    // Callers reserve three bytes per UTF-16 code unit before taking views.
+    function writeOperand(state, pointer, value) {
+        if (value.length <= 128) {
+            let i = 0;
+            for (; i < value.length; i++) {
+                const code = value.charCodeAt(i);
+                if (code > 127) break;
+                state.bytes[pointer + i] = code;
+            }
+            if (i === value.length) return i;
+        }
+        const destination = new Uint8Array(state.bytes.buffer, pointer, value.length * 3);
+        return encoder.encodeInto(value, destination).written;
+    }
     function input(state, value) {
         if (typeof value !== 'string')
             fail('ERR_GROVEDOM_ARGUMENT', 'Expected a UTF-8 encodable string');
@@ -82,17 +96,7 @@ export function createWasmKernel(module, { heap = 'pool', poolSize = 8, poolMaxB
         if (!value.length)
             return;
         views(state);
-        let written = 0;
-        if (value.length <= 128) {
-            while (written < value.length && value.charCodeAt(written) < 128) {
-                state.bytes[pointer + written] = value.charCodeAt(written);
-                written++;
-            }
-        }
-        if (written !== value.length) {
-            written = encoder.encodeInto(value, state.bytes.subarray(pointer, pointer + value.length * 3)).written;
-        }
-        runtime.gk_input(state.pointer, written);
+        runtime.gk_input(state.pointer, writeOperand(state, pointer, value));
     }
     function ids(state, value) {
         if (!(value instanceof Uint32Array) || !(value.buffer instanceof ArrayBuffer))
@@ -243,14 +247,33 @@ export function createWasmKernel(module, { heap = 'pool', poolSize = 8, poolMaxB
             else
                 state.words.set(nodes, nodePointer >>> 2);
             state.bytes.set(payload, payloadPointer);
-            let written = 0;
-            while (written < name.length && name.charCodeAt(written) < 128) {
-                state.bytes[namePointer + written] = name.charCodeAt(written);
-                written++;
-            }
-            if (written !== name.length)
-                written = encoder.encodeInto(name, state.bytes.subarray(namePointer, namePointer + name.length * 3)).written;
+            const written = name.length ? writeOperand(state, namePointer, name) : 0;
             return result(state, state.runtime.gk_observe(state.pointer, pointer, words.length, payloadPointer, payload.byteLength, operation, nodePointer, count, namePointer, written));
+        },
+        observeAttribute(handle, previous, value, current, name) {
+            const state = owner(handle);
+            if (!Number.isInteger(previous) || previous < 0 || previous > 0xffffffff ||
+                !Number.isInteger(current) || current < 0 || current > 0xffffffff)
+                fail('ERR_GROVEDOM_ARGUMENT', 'Expected node IDs');
+            if (typeof name !== 'string' || (value !== null && typeof value !== 'string'))
+                fail('ERR_GROVEDOM_ARGUMENT', 'Expected an attribute name and string or null');
+            // One six-word command header, its target and the next read ID.
+            // The read borrows the same name bytes as the set/remove command.
+            const pointer = transfer(state, 32 + (name.length + (value?.length ?? 0)) * 3);
+            views(state);
+            const words = state.words, offset = pointer >>> 2, payload = pointer + 32;
+            const keyLength = writeOperand(state, payload, name);
+            const valueLength = value === null ? 0 : writeOperand(state, payload + keyLength, value);
+            words[offset] = value === null ? 2 : 1;
+            words[offset + 1] = 1;
+            words[offset + 2] = 0;
+            words[offset + 3] = keyLength;
+            words[offset + 4] = keyLength;
+            words[offset + 5] = valueLength;
+            words[offset + 6] = previous;
+            words[offset + 7] = current;
+            return result(state, state.runtime.gk_observe(state.pointer, pointer, 7, payload,
+                keyLength + valueLength, 1, pointer + 28, 1, payload, keyLength));
         },
         traverse(handle, nodes, axis) {
             const state = owner(handle);
@@ -258,6 +281,17 @@ export function createWasmKernel(module, { heap = 'pool', poolSize = 8, poolMaxB
                 fail('ERR_GROVEDOM_ARGUMENT', 'Expected traversal axis');
             const pointer = ids(state, nodes);
             return result(state, state.runtime.gk_traverse(state.pointer, pointer, nodes.length, axis));
+        },
+        traverseNode(handle, node, axis) {
+            const state = owner(handle);
+            if (!Number.isInteger(axis) || axis < 0 || axis > 0xffffffff)
+                fail('ERR_GROVEDOM_ARGUMENT', 'Expected traversal axis');
+            if (!Number.isInteger(node) || node < 0 || node > 0xffffffff)
+                fail('ERR_GROVEDOM_ARGUMENT', 'Expected a node ID');
+            const pointer = transfer(state, 4);
+            views(state);
+            state.words[pointer >>> 2] = node;
+            return result(state, state.runtime.gk_traverse(state.pointer, pointer, 1, axis));
         },
         until(handle, nodes, axis, selector, stops) {
             const state = owner(handle);

@@ -16,10 +16,10 @@ export function createOperations(kernel) {
     const encoder = createEncoder();
     function commandViews(state, length, bytes) {
         // Repeated scalar callbacks usually submit the same command/value lengths.
-        // Keep one view per buffer, refreshing after growth or a changed used range.
-        if (!state.usedWords || state.usedWords.buffer !== state.words.buffer || state.usedWords.length !== length)
+        // enqueue clears each cached view when its buffer grows.
+        if (state.usedWords?.length !== length)
             state.usedWords = state.words.subarray(0, length);
-        if (!state.usedPayload || state.usedPayload.buffer !== state.payload.buffer || state.usedPayload.length !== bytes)
+        if (state.usedPayload?.length !== bytes)
             state.usedPayload = state.payload.subarray(0, bytes);
     }
     function flush(state) {
@@ -73,8 +73,14 @@ export function createOperations(kernel) {
             flush(state);
         const offset = state.wordLength, end = offset + 6 + count;
         const ao = state.byteLength;
-        if (end > state.words.length) state.words = grow(state.words, end);
-        if (ao + neededBytes > state.payload.length) state.payload = grow(state.payload, ao + neededBytes);
+        if (end > state.words.length) {
+            state.words = grow(state.words, end);
+            state.usedWords = null;
+        }
+        if (ao + neededBytes > state.payload.length) {
+            state.payload = grow(state.payload, ao + neededBytes);
+            state.usedPayload = null;
+        }
         const words = state.words, payload = state.payload;
         const al = encode(a, payload, ao);
         const bo = ao + al;

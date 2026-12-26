@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { load } from '../diagnostics/index.js';
+import { kernel } from '../diagnostics/kernel.js';
 import { load as cheerio } from 'cheerio';
 import { checkLinks } from './fuzz/execute.mjs';
 
@@ -10,6 +11,27 @@ function sameNodes(actual, expected) {
   assert.equal(actual.length, expected.length);
   for (let i = 0; i < expected.length; i++) assert.equal(actual[i], expected[i]);
 }
+
+test('scalar node traversal matches one-ID array traversal and validates IDs and axes', () => {
+  const owner = kernel.create('<main><p id="a">one</p><p id="b">two</p></main>', true, false);
+  try {
+    const nodes = kernel.query(owner, 'p', Uint32Array.of(1), false);
+    assert.equal(nodes.length, 2);
+    for (const axis of [10, 11, 12]) for (const id of nodes) {
+      assert.deepEqual(
+        Array.from(kernel.traverseNode(owner, id, axis)),
+        Array.from(kernel.traverse(owner, Uint32Array.of(id), axis)),
+      );
+    }
+    for (const id of [NaN, Infinity, -1, 1.5, 0x100000000])
+      assert.throws(() => kernel.traverseNode(owner, id, 10), { code: 'ERR_GROVEDOM_ARGUMENT' });
+    for (const axis of [10.25, 10 + 2 ** 32, 10 - 2 ** 32])
+      assert.throws(() => kernel.traverseNode(owner, nodes[0], axis), { code: 'ERR_GROVEDOM_ARGUMENT' });
+  } finally {
+    kernel.dispose(owner);
+  }
+  assert.throws(() => kernel.traverseNode(owner, 1, 10), { code: 'ERR_GROVEDOM_DISPOSED' });
+});
 
 for (const thread of ['main', 'worker']) test(`repeated insertion traversal terminates on the ${thread} thread`, { timeout: 20000 }, () => {
   const result = spawnSync(process.execPath, [fileURLToPath(new URL('./node-inputs-fixture.mjs', import.meta.url)), thread], {

@@ -9,7 +9,10 @@ typedef lxb_css_selector_list_t selector_list;
 typedef lxb_dom_node_t node;
 
 /* Tag and attribute IDs share Lexbor's pointer-sized identifier representation. */
-struct gd_selector_guard { selector *atom, *parent; lxb_tag_id_t tag, parent_tag; int possible; };
+struct gd_selector_guard {
+    selector *atom, *parent;
+    lxb_tag_id_t tag, parent_tag;
+};
 static lxb_status_t found(node *, lxb_css_selector_specificity_t, void *);
 
 static selector *guard_atom(selector *last) {
@@ -46,7 +49,7 @@ gd_selector_guard *gd_selector_guard_create(gd_document *doc, selector_list *lis
          * Descendant/sibling relations and nested predicates keep that evaluator. */
         selector *parent = first->prev && first->combinator == LXB_CSS_SELECTOR_COMBINATOR_CHILD
             ? guard_atom(first->prev) : NULL;
-        guards[i++] = (gd_selector_guard) { .atom = guard_atom(group->last), .parent = parent, .possible = 1 };
+        guards[i++] = (gd_selector_guard) { .atom = guard_atom(group->last), .parent = parent };
     }
     guards[i] = (gd_selector_guard) {0};
     return guards;
@@ -107,14 +110,24 @@ static int summary_branch(gd_document *doc, selector_list *list) {
     }
     return 1;
 }
+static uint32_t tag_bit(lxb_tag_id_t tag) {
+    return 1u << (tag & 31);
+}
+
 int gd_selector_guard_prepare(gd_document *doc, int document_scope) {
-    int possible = doc->selector_guard == NULL;
     gd_selector_guard *first = doc->selector_guard;
-    int filter = document_scope && doc->templates && !doc->xml && first &&
-        (first[1].atom || first->atom->list->first != first->atom->list->last);
-    for (gd_selector_guard *g = doc->selector_guard; g && g->atom; g++) {
-        g->possible = !filter || summary_branch(doc, g->atom->list);
-        if (!g->possible) { if (doc->error_code) return 0; continue; }
+    doc->selector_guard_active = 0;
+    if (!first) return 1;
+    uint32_t tags = 0;
+    /* A single class or ID can reuse a current summary. Building one for
+     * that lookup alone would cost another complete document walk. */
+    int filter = document_scope && doc->templates && !doc->xml &&
+        (doc->selector_summary_valid || first[1].atom || first->atom->list->first != first->atom->list->last);
+    for (gd_selector_guard *g = first; g->atom; g++) {
+        if (filter && !summary_branch(doc, g->atom->list)) {
+            if (doc->error_code) return 0;
+            continue;
+        }
         // An unknown name can become known after insertion or renaming. Resolve
         // missing IDs on each query, never on each element and never cache a miss.
         if (!g->tag && g->atom->type == LXB_CSS_SELECTOR_TYPE_ELEMENT)
@@ -131,19 +144,19 @@ int gd_selector_guard_prepare(gd_document *doc, int document_scope) {
                 if (data) g->parent_tag = data->attr_id;
             }
         }
-        if (g->tag || (g->atom->type != LXB_CSS_SELECTOR_TYPE_ELEMENT && g->atom->type != LXB_CSS_SELECTOR_TYPE_ATTRIBUTE)) possible = 1;
-        else g->possible = 0;
-    }
-    /* Partition guard records, not the CSS AST. OR-branch order does not affect
-     * boolean membership; results still follow DOM preorder. Prepare all records
-     * again for every query so mutations and scope changes can reactivate them. */
-    doc->selector_guard_active = 0;
-    for (gd_selector_guard *g = doc->selector_guard; g && g->atom; g++) {
-        if (!g->possible) continue;
-        gd_selector_guard *next = doc->selector_guard + doc->selector_guard_active++;
+        if (!g->tag && (g->atom->type == LXB_CSS_SELECTOR_TYPE_ELEMENT ||
+                       g->atom->type == LXB_CSS_SELECTOR_TYPE_ATTRIBUTE)) continue;
+        /* Only a required tag restricts the set of possible element names.
+         * Collisions still go through the exact guard and selector checks. */
+        if (g->atom->type == LXB_CSS_SELECTOR_TYPE_ELEMENT) tags |= tag_bit(g->tag);
+        else tags = UINT32_MAX;
+        /* Move each active guard over a previously rejected one. Prepare
+         * every record again after mutations or changes of query scope. */
+        gd_selector_guard *next = first + doc->selector_guard_active++;
         if (next != g) { gd_selector_guard saved = *next; *next = *g; *g = saved; }
     }
-    return possible;
+    doc->selector_tag_mask = tags;
+    return doc->selector_guard_active != 0;
 }
 
 int gd_selector_plain_tag(const lxb_char_t *name, size_t length) {
@@ -180,6 +193,7 @@ static int guard_candidate(gd_document *doc, selector *s, lxb_tag_id_t tag, node
 
 int gd_selector_guard_match(gd_document *doc, node *n) {
     GD_PROFILE_ADD(GP_GUARD_NODES, 1);
+    if (doc->selector_guard_active > 1 && !(doc->selector_tag_mask & tag_bit(n->local_name))) return 0;
     lxb_dom_element_t *element = lxb_dom_interface_element(n);
     for (size_t i = 0; i < doc->selector_guard_active; i++) {
         gd_selector_guard *g = doc->selector_guard + i;
@@ -357,7 +371,7 @@ static int within_scope(gd_document *doc, node *n) {
     if (!context.node && !context.count) return 1;
     for (; n; n = n->parent) {
         if (n == context.node) return 1;
-        if (context.count && !doc->templates && context.count <= UINT32_MAX) {
+        if (context.indexed) {
             if (gd_query_root_member(doc, context.ids, context.count, n)) return 1;
         } else {
             for (size_t i = 0; i < context.count; i++) if (n == doc->nodes[context.ids[i]].node) return 1;

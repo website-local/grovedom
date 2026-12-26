@@ -116,8 +116,10 @@ export function createFacade(kernel, decodeInput) {
         };
         // Resource fields are mutable from construction, including the null value
         // used at disposal. The owner alone records whether the document is live.
-        state.words = new Uint32Array(256);
-        state.payload = new Uint8Array(1024);
+        // A six-word header and one ID fit a scalar command exactly. The first
+        // write can use the whole array without allocating a subarray.
+        state.words = state.usedWords = new Uint32Array(7);
+        state.payload = new Uint8Array(64);
         const rootIds = Uint32Array.of(1);
         function $(input, context) {
             alive(state);

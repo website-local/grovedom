@@ -44,6 +44,9 @@ static void gd_release(gd_document *doc) {
     doc->selectors = NULL;
     doc->selector_summary = NULL;
     doc->xml_names = NULL;
+#ifdef __wasm__
+    doc->html_attr_names[0] = doc->html_attr_names[1] = NULL;
+#endif
     doc->attribute_history = NULL;
     doc->nodes = NULL;
     doc->results = NULL;

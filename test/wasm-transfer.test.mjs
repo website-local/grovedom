@@ -5,6 +5,30 @@ import { load } from '../diagnostics/index.js';
 import { kernel } from '../diagnostics/kernel.js';
 
 const wasm = (process.env.GROVEDOM_BACKEND ?? 'wasm') === 'wasm';
+test('paired Wasm attribute writes validate inputs and apply before the next read', { skip: !wasm }, () => {
+  const owner = kernel.create('<i></i><b></b>', true, false);
+  const [a, b] = kernel.query(owner, 'i,b', Uint32Array.of(1), false);
+  const name = 'data-雪';
+  const pair = (previous, value, current) => kernel.observeAttribute(owner, previous, value, current, name);
+  try {
+    for (const invalid of [-1, 1.5, NaN, 2 ** 32 + b, '1']) {
+      assert.throws(() => pair(invalid, 'bad', b), { code: 'ERR_GROVEDOM_ARGUMENT' });
+      assert.throws(() => pair(a, 'bad', invalid), { code: 'ERR_GROVEDOM_ARGUMENT' });
+    }
+    assert.throws(() => pair(a, 1, b), { code: 'ERR_GROVEDOM_ARGUMENT' });
+    assert.throws(() => kernel.observeAttribute(owner, a, 'bad', b, null), { code: 'ERR_GROVEDOM_ARGUMENT' });
+    assert.throws(() => kernel.observeAttribute({}, a, 'bad', b, name), { code: 'ERR_GROVEDOM_HANDLE' });
+    assert.equal(kernel.read(owner, 1, a, name), undefined);
+    assert.equal(pair(a, '\ufeff🪴', a), '\ufeff🪴');
+    assert.equal(pair(b, '', a), '\ufeff🪴');
+    assert.equal(pair(a, null, b), '');
+    assert.equal(kernel.read(owner, 1, a, name), undefined);
+    assert.throws(() => pair(b, 'kept', 0), { code: 'ERR_GROVEDOM_HANDLE' });
+    assert.equal(kernel.read(owner, 1, b, name), 'kept');
+  } finally { kernel.dispose(owner); }
+  assert.throws(() => pair(a, 'late', b), { code: 'ERR_GROVEDOM_DISPOSED' });
+});
+
 test('string results preserve leading BOM, Unicode, NUL and prior values after disposal', () => {
   const $ = load('<p>initial</p>');
   const value = '\ufeff\u0000é汉字🪴';

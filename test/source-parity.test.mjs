@@ -13,6 +13,42 @@ function compare(source, run, options = {}) {
   finally { $.dispose(); }
 }
 
+test('overlapping traversals include skipped origins and keep every callback visit', () => {
+  compare('<main><i id="a"></i>text<i id="b"></i><!--c--><i id="c"></i></main>' +
+    '<aside><i id="d"></i><i id="e"></i></aside>', $ => {
+    const [a, text, b, comment, c] = $('main').contents().get();
+    const [d, e] = $('aside').children().get();
+    // Cross the shared-tail cutoff with repeated origins. Filter callbacks
+    // still need the complete sequence, including repeated visits.
+    const group = [b, b, c, d, e, a, comment, text, c];
+    const roots = $([...group, ...group, ...group, ...group]);
+    return ['nextAll', 'prevAll', 'siblings', 'parents'].map(axis => {
+      const seen = [];
+      const filtered = roots[axis]((i, node) => {
+        seen.push([i, node.attribs.id ?? node.name]);
+        return i % 3 === 1;
+      });
+      return [ids(roots[axis]()), seen, ids(filtered)];
+    });
+  });
+});
+
+test('large overlapping traversals preserve chain unions in either root order', () => {
+  const siblings = Array.from({ length: 80 }, (_, i) => `<i id="s${i}"></i>`).join('');
+  const nested = '<div id="d0">' + Array.from({ length: 79 }, (_, i) =>
+    `<div id="d${i + 1}">`).join('') + '<b></b>' + '</div>'.repeat(80);
+  compare(`<main>${siblings}${nested}</main>`, $ => {
+    const items = $('i').get();
+    const ancestors = $('div').get();
+    const observe = roots => [
+      ids($(roots).nextAll()),
+      ids($(roots).prevAll()),
+      ids($(roots).parents()),
+    ];
+    return [observe(items), observe(items.slice().reverse()), observe(ancestors), observe(ancestors.slice().reverse())];
+  });
+});
+
 for (const execution of ['buffered', 'direct']) for (const xml of [false, true]) {
   test(`attribute callbacks read raw values, skip non-elements and stringify returns: ${execution}, xml=${xml}`, () => {
     compare('<root>text<input type="checkbox" disabled="no"/><!--c--><input type="checkbox"/></root>', $ => {

@@ -1,6 +1,7 @@
 import { alive, empty } from './common.js';
 export function createNodes(kernel, operations, isSelection, selection) {
     const { flush, read, edit, enqueue, attributes, attributeValue } = operations;
+    const observeAttribute = Object.hasOwn(kernel, 'observeAttribute') ? kernel.observeAttribute : null;
     function nodeIds(record) {
         if (record.ids) return record.ids;
         const ids = new Uint32Array(1);
@@ -8,9 +9,9 @@ export function createNodes(kernel, operations, isSelection, selection) {
         return record.ids = ids;
     }
     function rawAxis(node, axis) {
-        const record = node._state, { state } = record, ids = nodeIds(record);
+        const record = node._state, { state } = record;
         flush(state);
-        const result = kernel.traverse(state.owner, ids, axis);
+        const result = kernel.traverseNode(state.owner, record.id, axis);
         return result.length ? wrap(state, result[0]) : null;
     }
     function rawChild(node, operation) {
@@ -69,14 +70,49 @@ export function createNodes(kernel, operations, isSelection, selection) {
         return ids;
     }
     function attributeCallback(target, state, name, value) {
-        return target.each(function (i, node) {
-            const old = read(state, node._state.id, 1, name);
-            if (old === undefined && node.nodeType !== 1)
-                return;
+        alive(state);
+        const ids = target._state.ids;
+        let elements, nextElement = 0, end = 0;
+        let previousId = 0, previousValue;
+        for (let i = 0, length = ids.length; i < length; i++) {
+            const id = ids[i];
+            const old = previousId
+                ? observeAttribute(state.owner, previousId, previousValue, id, name)
+                : read(state, id, 1, name);
+            previousId = 0;
+            // Node kinds are fixed, but earlier callbacks can change later values.
+            // Filter only after a miss. Up to 4096 IDs fit the Wasm transfer area.
+            if (old === undefined && i >= end && length - i >= 32) {
+                end = Math.min(i + 4096, length);
+                const batch = i === 0 && end === length ? ids
+                    : new Uint32Array(ids.buffer, ids.byteOffset + i * Uint32Array.BYTES_PER_ELEMENT, end - i);
+                elements = kernel.query(state.owner, '*', batch, true);
+                alive(state);
+                nextElement = 0;
+            }
+            if (i < end) {
+                // The universal filter preserves order and repeated elements.
+                if (elements[nextElement] !== id) continue;
+                nextElement++;
+            } else if (old === undefined && read(state, id, 6) !== 1)
+                continue;
+            const node = wrap(state, id);
             const next = value.call(node, i, old);
-            const text = next === null ? '' : String(next);
-            enqueue(state, callbackIds(state, node), next === null ? 2 : 1, name, text);
-        });
+            const text = next === null ? null : String(next);
+            alive(state);
+            // Only pair a short write with the next live read when the callback
+            // and string conversion left no earlier commands to apply.
+            if (observeAttribute && i + 1 < length && !state.direct && !state.wordLength &&
+                name.length + (text?.length ?? 0) <= 128) {
+                state.attributeSnapshot = null;
+                previousId = id;
+                previousValue = text;
+            } else {
+                const one = length === 1 ? ids : callbackIds(state, node);
+                enqueue(state, one, text === null ? 2 : 1, name, text ?? '');
+            }
+        }
+        return target;
     }
     function textCallback(target, state, value) {
         return target.each(function (i, node) {

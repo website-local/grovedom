@@ -1,7 +1,73 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from '../diagnostics/index.js';
+import { kernel } from '../diagnostics/kernel.js';
 import { load as cheerio } from 'cheerio';
+
+const names = ($, selection) => selection.map((_, node) => $(node).attr('id') ?? node.name).get();
+
+test('universal filtering keeps duplicate elements and validates the entire snapshot', () => {
+  const owner = kernel.create('<main>text<i></i><!--more--><b></b></main>', true, false);
+  try {
+    const main = kernel.query(owner, 'main', Uint32Array.of(1), false);
+    const [text, i, comment, b] = kernel.traverse(owner, main, 3);
+    const selected = Uint32Array.of(1, b, text, i, comment, b);
+    const result = kernel.query(owner, '*', selected, true);
+    assert.deepEqual(Array.from(result), [b, i, b]);
+    assert.equal(kernel.matches(owner, '*', selected), 1);
+    assert.equal(kernel.matches(owner, '*', Uint32Array.of(1, text, comment)), 0);
+    assert.equal(kernel.matches(owner, '*', new Uint32Array()), 0);
+    const invalid = Uint32Array.of(i, 0);
+    assert.throws(() => kernel.query(owner, '*', invalid, true), { code: 'ERR_GROVEDOM_HANDLE' });
+    assert.throws(() => kernel.matches(owner, '*', invalid), { code: 'ERR_GROVEDOM_HANDLE' });
+    selected.fill(0);
+    assert.deepEqual(Array.from(result), [b, i, b]);
+  } finally { kernel.dispose(owner); }
+});
+
+test('tag lists keep exact names and reactivate non-tag branches', () => {
+  const trace = open => {
+    const $ = open('<main><div id="a"></div><template><b id="b"></b></template>' +
+      '<i id="c" data-x></i><span id="d"></span></main>');
+    const selector = 'a, b, script[src], future-one, future-two, i[data-x], img, .later, aside';
+    try {
+      const result = [names($, $(selector))];
+      $('#a').addClass('later');
+      $('main').append('<future-two id="tag"></future-two><future-other id="miss"></future-other>');
+      result.push(names($, $(selector)), names($, $('main').find(selector)));
+      $('#a').removeClass('later');
+      $('#c').removeAttr('data-x');
+      result.push(names($, $(selector)), names($, $('*').filter(selector)));
+      return result;
+    } finally { $.dispose?.(); }
+  };
+  assert.deepEqual(trace(load), trace(cheerio));
+});
+
+test('single class and ID queries see edits after a document summary was built', () => {
+  const $ = load('<main><template><b></b></template><p></p></main>');
+  try {
+    const p = $('p');
+    const check = count => {
+      // A list can build a fresh summary before the single-name queries.
+      $('.missing, #other');
+      assert.equal($('.later').length, count);
+      assert.equal($('#added').length, count);
+    };
+    check(0);
+    p.addClass('later').attr('id', 'added');
+    check(1);
+    p.remove();
+    check(0);
+    assert.equal(p.is('.later'), true);
+    assert.equal(p.is('#added'), true);
+    $('main').append(p);
+    assert.equal($('.later').get(0), p.get(0));
+    assert.equal($('#added').get(0), p.get(0));
+    p.removeClass('later').removeAttr('id');
+    check(0);
+  } finally { $.dispose(); }
+});
 
 for (const xml of [false, true]) test(`child guards observe current parents, names and attributes (xml=${xml})`, () => {
   const trace = loader => {
@@ -31,7 +97,6 @@ for (const xml of [false, true]) test(`child guards observe current parents, nam
 });
 
 const misses = '#missing-a, .missing-b, absent-c, .missing-d, #missing-e, absent-f, .missing-g';
-const names = ($, selection) => selection.map((_, node) => $(node).attr('id') ?? node.name).get();
 
 test('document selector summaries reactivate cached branches after insertion and scope changes', () => {
   const trace = loader => {

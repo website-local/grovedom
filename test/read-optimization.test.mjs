@@ -3,11 +3,29 @@ import assert from 'node:assert/strict';
 import { load as cheerio } from 'cheerio';
 import { load, loadFast } from '../diagnostics/index.js';
 import { kernel } from '../diagnostics/kernel.js';
+import { instrument } from '../diagnostics/instrument-kernel.js';
 import { createFacade } from '../src/facade/document.js';
 import { decodeInput } from '../src/wasm/node.js';
 
 for (const open of [load, loadFast]) {
   for (const execution of ['buffered', 'direct']) {
+    test(`one attribute callback keeps its original target through coercion (${open.name}, ${execution})`, () => {
+      const $ = open('<main><i></i><b></b></main>', { execution });
+      try {
+        const selected = $('i'), original = selected.get(0), replacement = $('b').get(0);
+        selected.attr('title', () => ({
+          toString() {
+            selected.splice(0, 1, replacement);
+            selected.attr('title', () => 'nested');
+            return 'outer';
+          },
+        }));
+        assert.equal($(original).attr('title'), 'outer');
+        assert.equal(selected.get(0), replacement);
+        assert.equal(selected.attr('title'), 'nested');
+      } finally { $.dispose(); }
+    });
+
     test(`attribute callbacks distinguish absent values from non-elements (${open.name}, ${execution})`, () => {
       const $ = open('<main>text<i></i><!--skip--><b title=""></b></main>', { execution });
       try {
@@ -24,7 +42,69 @@ for (const open of [load, loadFast]) {
       } finally { $.dispose(); }
     });
   }
+
+  test(`attribute callbacks keep snapshot positions and live values across filter windows (${open.name})`, () => {
+    const $ = open('<main><i></i>text<b></b><!--skip--><em></em></main>');
+    try {
+      const [a, text, b, comment, c] = $('main').contents().get();
+      const pattern = [a, text, b, b, comment, c];
+      const nodes = Array.from({ length: 4140 }, (_, i) => pattern[i % pattern.length]);
+      const selected = $([c, ...nodes]).slice(1);
+      const name = 'data-雪';
+      $(a).attr(name, 'seed');
+      const expected = new Map([[a, 'seed']]);
+      const visited = [];
+      const result = selected.attr(name, function (index, old) {
+        visited.push(index);
+        assert.equal(this, nodes[index]);
+        assert.equal(old, expected.get(this));
+        if (index === 0) {
+          selected.splice(0, selected.length, c);
+          assert.deepEqual(Object.keys(a.attribs), [name]);
+        }
+        if (index === 2) {
+          assert.equal(a.attribs[name], expected.get(a));
+          expected.set(b, 'outer');
+          return { toString() {
+            $(c).attr(name, () => 'side effect');
+            $(b).attr(name, 'inner');
+            expected.set(c, 'side effect');
+            return 'outer';
+          } };
+        }
+        if (index === 3) {
+          expected.delete(b);
+          return null;
+        }
+        const next = index === 5 ? '雪'.repeat(5500) : '🪴' + index;
+        expected.set(this, next);
+        return next;
+      });
+      assert.equal(result, selected);
+      assert.deepEqual(selected.get(), [c]);
+      assert.deepEqual(visited, nodes.flatMap((node, i) => node === text || node === comment ? [] : [i]));
+      for (const [node, value] of expected) assert.equal($(node).attr(name), value);
+    } finally { $.dispose(); }
+  });
 }
+
+test('a dense sibling union checks element types once and still reads each callback value', () => {
+  const trace = instrument(kernel, { queryDetails: true });
+  const { load: measured } = createFacade(trace.kernel, decodeInput);
+  const $ = measured('<main>' + '<a class="a"></a><a class="b"></a>'.repeat(512) + '</main>');
+  try {
+    const links = $('.b').add($('.a'));
+    trace.reset();
+    links.attr('data-order', i => i);
+    const calls = trace.snapshot();
+    assert.equal(calls['query:*'].calls, 1);
+    assert.equal(calls['read:6'], undefined);
+    assert.equal(calls['read:1'].calls, 1);
+    const step = process.env.GROVEDOM_BACKEND === 'napi' ? 'observe:1' : 'observeAttribute';
+    assert.equal(calls[step].calls, 1023);
+    assert.equal(links.last().attr('data-order'), '1023');
+  } finally { $.dispose(); }
+});
 
 for (const xml of [false, true]) for (const execution of ['buffered', 'direct']) {
   const options = { xml, execution }, label = `xml=${xml}, ${execution}`;

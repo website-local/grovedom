@@ -19,6 +19,12 @@ export function checkBrowserRelease(api) {
       roots.contents().prop('title', function (i, old) { events.push([i, old]); return undefined; });
       assert.deepEqual(events, [[1, 'a'], [2, 'b']]);
       assert.equal(selected.last().attr('title'), 'undefined');
+      const first = selected.get(0);
+      $([first, first]).attr('data-雪', (i, old) => {
+        assert.equal(old, i ? '\ufeff🪴' : undefined);
+        return i ? null : '\ufeff🪴';
+      });
+      assert.equal(selected.first().attr('data-雪'), undefined);
       events.length = 0;
       selected.css({ color(i) { events.push(i); return 'red'; }, display(i) { events.push(i); return 'block'; } });
       assert.deepEqual(events, [0, 1, 0, 1]);

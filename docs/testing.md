@@ -20,6 +20,142 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
+### Attribute follow-up, 2026-12-26
+
+The [queue and name changes](history/attribute-followup-2026-12-26.md)
+passed all 93 test files twice on both backends. Each run covered 3,042
+cases with zero failures or cancellations under the [same resource limits](#attribute-callbacks-2026-12-26).
+The table shows counts per run and the higher sampled peak of the two runs.
+
+| Backend | Passed | Skipped | Peak sampled group RSS |
+| --- | ---: | ---: | ---: |
+| Native | 2,978 | 64 | 178,412 KiB |
+| Pooled Wasm | 2,991 | 51 | 176,516 KiB |
+
+New tests replace a one-node selection during value coercion and reuse
+equal-length names across removal and fragment replacement. Existing
+tests cover buffer growth with unchanged UTF-8 submission lengths.
+
+- Native, pooled Wasm and global Wasm each matched the first fix and a
+  Cheerio reference on 928 generated cases. These include two documents,
+  nested writes, repeated targets, object values, Unicode, growing buffers,
+  both loaders and both execution modes. Cheerio treated a function passed
+  to `.html()` as text, so the reference used `.each()` for that transform.
+- Each backend completed 400 cases with the two December 25 fuzz seeds
+  and zero live documents and backing bytes at exit. Six focused files
+  passed 92 cases with the document heap and 91 with the global heap.
+  The global heap skipped the individual heap release check.
+- Two additional seeds, 20261226 and 20261227, covered 500 cases each
+  per backend in both execution modes. The second enabled templates.
+  Across both seeds, 890 cases matched Cheerio and 110 exercised malformed
+  input. Repeated XML cloning in case 379 of the second seed exhausted the
+  64 MiB V8 heap when both results were held together. Running Cheerio
+  separately let both backends match each observation, callback event
+  and selector result within the limit. No live documents or backing
+  bytes remained.
+- Native and all three Wasm heap modes each passed 2,600 additional
+  traversal, filtering, root query and ordering checks. Each also passed
+  72 callback scenarios with 127,560 visits, including repeated and
+  detached targets, nested writes and selections of up to 8,193 entries.
+  With diagnostics and a separate Wasm heap per document, two synchronous
+  runs crossed the 192 MiB sampled RSS stop. Smaller groups passed, as
+  did one process yielding between cases. The staged package completed
+  the synchronous run without diagnostics at a sampled peak of 92,632 KiB.
+- The browser dependency check flagged a Node global's name in a comment.
+  After rewording that comment and restaging the packages, the Node,
+  browser-module, native and worker contracts passed. Each browser VM
+  configuration passed 810 cases with 35 skips. Real browsers, registry
+  installation and hosted CI remain unverified.
+
+The local Wasm build used Clang 19.1.7, ThinLTO, `-O3`, WASI 25.0 and the
+pinned patched Lexbor source. Its imports, exports and target features
+matched the original module. The December 26 C changes apply only to
+Wasm. The December 25 native sanitizer results do not cover the new
+Wasm path. The [full type checks](#traversal-and-selector-review-2026-12-25)
+remain open.
+
+### Attribute callbacks, 2026-12-26
+
+The [callback fix](history/attribute-callbacks-2026-12-26.md) passed all
+93 test files on both backends. Each suite ran 3,034 cases with no
+failures or cancellations.
+
+| Backend | Passed | Skipped | Peak sampled group RSS |
+| --- | ---: | ---: | ---: |
+| Native | 2,970 | 64 | 176,476 KiB |
+| Pooled Wasm | 2,983 | 51 | 181,672 KiB |
+
+The new tests check the 1,024-link callback sequence, mixed selections
+across the 4,096-ID boundary, repeated handles, membership changes,
+attribute snapshots, nested writes during coercion and Unicode names
+and values. Wasm tests also check invalid operands, disposal and writes
+that succeed before a subsequent read fails.
+
+- Each backend matched the previous build in 1,400 additional HTML and
+  XML callback cases across both loaders and execution modes. The two
+  [December 25 fuzz seeds](#traversal-and-selector-review-2026-12-25)
+  ran 400 cases per backend in both execution modes, with zero live
+  documents and bytes at exit.
+- Six focused files passed 93 cases with the document heap and 92 with
+  the global heap. The global heap skipped the check for releasing an
+  individual Wasm heap buffer.
+- A two-document stress check ran 65,896 callback visits on each Wasm
+  heap policy and on native. String conversion wrote large Unicode text
+  to the other document while a selection crossed two filter boundaries.
+  All values matched, including after global heap growth. No live
+  documents or backing bytes remained after disposal.
+- Locally staged packages passed the Node, browser-module, native and
+  worker contracts. The portable VM passed the release checks with and
+  without `TextEncoder.encodeInto`. Each configuration also passed 810
+  standards cases with 35 skips. Real browser engines and registry
+  packages remain unverified for this change.
+
+Node 24.18.0 ran with the JIT, 64/4 MiB V8 settings, a shared lock,
+a 45-second timeout and a 192 MiB sampled group RSS stop. Workers used
+32 MiB old space. The wide-form case ran without test isolation. The
+benchmark harness unit test ran with optional host metadata unavailable.
+This JavaScript change reused the verified December 25 binaries.
+
+### Traversal and selector review, 2026-12-25
+
+The [revised build](history/performance-review-2026-12-25.md) passed all
+93 test files on both backends. The suite covers 3,030 cases per backend
+with no failures or cancellations. The [December 24 tests](history/performance-review-2026-12-24.md#december-24-follow-up-after-the-root-count-gates)
+used the earlier bindings and traversal loop.
+
+| Backend | Passed | Skipped | Peak sampled group RSS |
+| --- | ---: | ---: | ---: |
+| Native | 2,967 | 63 | 176,048 KiB |
+| Pooled Wasm | 2,979 | 51 | 175,140 KiB |
+
+Node 24.18.0 used the JIT, 64/4 MiB V8 settings, a shared lock, a 45-second
+timeout and a 192 MiB sampled group RSS stop. Worker tests used 32 MiB old
+space. The wide-form test used 64 MiB with test isolation disabled.
+
+The six focused files passed 214 cases per backend. They cover single-ID
+validation, repeated callbacks, root lists on both sides of the index
+threshold, detached unions and selector guards after edits. Each backend
+also ran 200 fuzz cases per seed (1738742569 and 2523425963), in buffered
+and direct modes, with templates on the second seed. No live documents
+or backing bytes remained after any run.
+
+Additional local checks per backend covered 27,416 HTML and XML comparisons
+with `bb27b76`, 30,732 checks of the 12 axes against tree links, 25,920
+ordering checks and 28,000 selector checks after mutations and cache
+turnover. The native allocation-fault harness and 108 additional injected
+failures passed with AddressSanitizer and UndefinedBehaviorSanitizer on both
+the kernel and patched Lexbor.
+
+Locally assembled packages passed the Node, native, browser-module and
+worker consumer checks. Both portable browser VM configurations passed 810
+cases with 35 skips each. Real browser engines, hosted CI, registry
+installation and published-package consumer qualification remain open.
+
+The full workspace and standalone package TypeScript checks exhausted the
+64 MiB heap. A narrower compiler API check of the three project declarations
+and `test/types.ts` passed with ES2022 and a subset of Node declarations.
+The public declarations did not change. The full type checks remain open.
+
 ### 0.1.5 CI regression review and rollback, 2026-12-20
 
 The supplied CI reports for `e465348` and `2faff8d` show lower Cheerio ratios

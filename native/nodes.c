@@ -115,32 +115,82 @@ int gd_templates(gd_document *doc, lxb_dom_node_t *root) {
     return 1;
 }
 
+/* Filter callbacks run before deduplication and must see every visit. */
+static bool gd_traverse_collect(gd_document *doc, lxb_dom_node_t *node, bool duplicates) {
+    if (duplicates && node->user) doc->nodes[(uint32_t) (uintptr_t) node->user].mark = 0;
+    return gd_collect(node, 0, doc) == LXB_STATUS_OK;
+}
 
 const gd_result *gk_traverse(gd_document *doc, const uint32_t *ids, size_t count, uint32_t axis) {
     GD_PROFILE_SCOPE(GP_TRAVERSE);
     if (!gd_begin(doc)) return NULL;
     if (!gd_valid_ids(doc, ids, count)) return gd_failed();
-    int duplicates = (axis & 256) != 0;
+    bool duplicates = (axis & 256) != 0;
     axis &= ~256u;
     if (axis < 1 || axis > 12) { gd_set_error(doc, "ERR_GROVEDOM_ARGUMENT", "Invalid traversal axis"); return gd_failed(); }
     gd_results_reset(doc);
     for (size_t i = 0; i < count; i++) {
-        lxb_dom_node_t *origin = doc->nodes[ids[i]].node, *node = origin;
-        if (axis == 2 || axis == 9 || axis == 10) node = node->parent;
-        else if (axis == 4 || axis == 6 || axis == 11) node = node->next;
-        else if (axis == 5 || axis == 7 || axis == 12) node = node->prev;
-        else if (axis == 8) node = node->parent ? node->parent->first_child : NULL;
-        else node = node->first_child;
-        while (node) {
-            int eligible = node != origin && (axis == 3 || axis >= 10 || node->type == LXB_DOM_NODE_TYPE_ELEMENT);
-            /* Filtered traversal applies predicates before deduplication. */
-            if (eligible && duplicates && node->user) doc->nodes[(uint32_t) (uintptr_t) node->user].mark = 0;
-            if (eligible && gd_collect(node, 0, doc) != LXB_STATUS_OK) {
-                gd_set_error(doc, "ERR_GROVEDOM_MEMORY", "Traversal allocation failed"); return gd_failed();
+        lxb_dom_node_t *origin = doc->nodes[ids[i]].node;
+        lxb_dom_node_t *node;
+        switch (axis) {
+        case 1: /* children */
+        case 3: /* contents */
+        case 8: { /* siblings */
+            lxb_dom_node_t *parent = axis == 8 ? origin->parent : origin;
+            if (!parent) continue;
+            if (axis == 8 && !duplicates && i) {
+                /* The preceding siblings() walk left at most one gap, its own origin. */
+                lxb_dom_node_t *previous = doc->nodes[ids[i - 1]].node;
+                if (previous->parent == parent) {
+                    if (previous != origin && previous->type == LXB_DOM_NODE_TYPE_ELEMENT &&
+                        gd_collect(previous, 0, doc) != LXB_STATUS_OK) goto failed;
+                    continue;
+                }
             }
-            if (axis == 2 || (axis == 9 && node->type != LXB_DOM_NODE_TYPE_ELEMENT) || axis >= 10 || (eligible && (axis == 4 || axis == 5))) break;
-            node = axis == 9 ? node->parent : (axis == 5 || axis == 7) ? node->prev : node->next;
+            for (node = parent->first_child; node; node = node->next) {
+                if (node == origin || (axis != 3 && node->type != LXB_DOM_NODE_TYPE_ELEMENT)) continue;
+                if (!gd_traverse_collect(doc, node, duplicates)) goto failed;
+            }
+            continue;
         }
+        case 6: /* nextAll */
+        case 7: /* prevAll */
+        case 9: /* parents */
+            node = origin;
+            for (;;) {
+                if (axis == 9) node = node->parent;
+                else node = axis == 6 ? node->next : node->prev;
+                if (!node) break;
+                if (node->type != LXB_DOM_NODE_TYPE_ELEMENT) {
+                    if (axis == 9) break;
+                    continue;
+                }
+                /* Revisiting a collected element covers the rest of this chain. */
+                size_t before = doc->result_count;
+                if (!gd_traverse_collect(doc, node, duplicates)) goto failed;
+                if (!duplicates && count > 32 && doc->result_count == before) break;
+            }
+            continue;
+        case 2: /* parent */
+            node = origin->parent;
+            if (node && node->type != LXB_DOM_NODE_TYPE_ELEMENT) continue;
+            break;
+        case 4: /* next */
+            node = origin->next;
+            while (node && node->type != LXB_DOM_NODE_TYPE_ELEMENT) node = node->next;
+            break;
+        case 5: /* prev */
+            node = origin->prev;
+            while (node && node->type != LXB_DOM_NODE_TYPE_ELEMENT) node = node->prev;
+            break;
+        default: /* Raw parent, next and prev include non-elements. */
+            node = axis == 10 ? origin->parent : axis == 11 ? origin->next : origin->prev;
+            break;
+        }
+        if (node && !gd_traverse_collect(doc, node, duplicates)) goto failed;
     }
     return gd_result_set(doc, GD_IDS, doc->results, doc->result_count, 0);
+failed:
+    gd_set_error(doc, "ERR_GROVEDOM_MEMORY", "Traversal allocation failed");
+    return gd_failed();
 }

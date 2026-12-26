@@ -103,14 +103,55 @@ static int gd_insert(gd_document *doc, lxb_dom_node_t *target, lxb_dom_node_t *c
     return !collect || gd_collect(child, 0, doc) == LXB_STATUS_OK;
 }
 
-/* For dense sibling unions, comparing pairs repeatedly walks the same list.
- * Link marked IDs backwards in tree order. Keep the original results intact
- * until we know they all belong to this list; the general sort resets order. */
-static int gd_order_siblings(gd_document *doc) {
+/* Write the backwards chain only after finding every result. If a walk
+ * falls back, the input is intact and the general sort resets order. */
+static void gd_write_order(gd_document *doc, uint32_t last) {
+    for (size_t i = doc->result_count; i-- > 0;) {
+        doc->results[i] = last;
+        last = doc->nodes[last].order;
+    }
+}
+
+static lxb_dom_node_t *gd_root(lxb_dom_node_t *node) {
+    while (node->parent) node = node->parent;
+    return node;
+}
+
+/* Dense ancestor lists and unions spanning many parents share long paths.
+ * Allow a short prefix for wrappers, then bound the preorder walk by the
+ * number of results found so far, even when the input spans disconnected trees. */
+static int gd_order_tree(gd_document *doc, lxb_dom_node_t *root) {
+    size_t found = 0, skipped = 0;
+    uint32_t last = 0;
+    lxb_dom_node_t *node = root;
+    for (;;) {
+        uint32_t id = (uint32_t) (uintptr_t) node->user;
+        if (!id || doc->nodes[id].mark != doc->mark) {
+            if (++skipped > 32 && skipped > 4 * found) return 0;
+        } else {
+            doc->nodes[id].order = last;
+            last = id;
+            if (++found == doc->result_count) {
+                gd_write_order(doc, last);
+                return 1;
+            }
+        }
+        if (node->first_child) { node = node->first_child; continue; }
+        while (node != root && !node->next) node = node->parent;
+        if (node == root) return 0;
+        node = node->next;
+    }
+}
+
+/* Prefer a single sibling list when the endpoints share a parent. Never
+ * restart a sparse sibling walk from the document root. */
+static int gd_order_unscoped(gd_document *doc) {
     size_t count = doc->result_count;
     if (count < 2) return 1;
-    lxb_dom_node_t *parent = doc->nodes[doc->results[0]].node->parent;
-    if (!parent || doc->nodes[doc->results[count - 1]].node->parent != parent) return 0;
+    lxb_dom_node_t *first = doc->nodes[doc->results[0]].node;
+    lxb_dom_node_t *parent = first->parent;
+    if (!parent || doc->nodes[doc->results[count - 1]].node->parent != parent)
+        return count > 32 && gd_order_tree(doc, gd_root(first));
 
     size_t found = 0, skipped = 0;
     uint32_t last = 0;
@@ -123,10 +164,7 @@ static int gd_order_siblings(gd_document *doc) {
         doc->nodes[id].order = last;
         last = id;
         if (++found == count) {
-            while (found) {
-                doc->results[--found] = last;
-                last = doc->nodes[last].order;
-            }
+            gd_write_order(doc, last);
             return 1;
         }
     }
@@ -147,11 +185,6 @@ static int gd_order_compare(const void *left, const void *right) {
     while (a->parent != b->parent) { a = a->parent; b = b->parent; }
     for (lxb_dom_node_t *node = a->next; node; node = node->next) if (node == b) return -1;
     return 1;
-}
-
-static lxb_dom_node_t *gd_root(lxb_dom_node_t *node) {
-    while (node->parent) node = node->parent;
-    return node;
 }
 
 static int gd_scope_order_compare(const void *left, const void *right) {
@@ -257,7 +290,7 @@ const gd_result *gk_edit(gd_document *doc, uint32_t operation, const uint32_t *i
             if (gd_collect(node, 0, doc) != LXB_STATUS_OK) goto failed;
         }
         if (operation == 13) {
-            int ordered = other_count ? gd_order_scoped(doc, other, other_count) : gd_order_siblings(doc);
+            int ordered = other_count ? gd_order_scoped(doc, other, other_count) : gd_order_unscoped(doc);
             if (ordered < 0) goto failed;
             if (!ordered) {
                 /* Group disconnected roots by first occurrence. A consistent root

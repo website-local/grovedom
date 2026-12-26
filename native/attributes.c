@@ -40,6 +40,19 @@ const lxb_char_t *gd_attribute_name(gd_document *doc, lxb_dom_attr_t *attr, size
 }
 
 lxb_status_t gd_attribute_set_name(lxb_dom_attr_t *attr, const lxb_char_t *name, size_t length) {
+#ifdef __wasm__
+    /* Keep one slot for even byte lengths and one for odd lengths. Verify
+     * the exact spelling on a hit. The document's intern table owns the
+     * entries, so they outlive the input and individual nodes. */
+    const lxb_dom_attr_data_t **slot = &gd_active->html_attr_names[length & 1];
+    const lxb_dom_attr_data_t *cached = *slot;
+    if (cached && cached->entry.length == length &&
+        memcmp(lexbor_hash_entry_str(&cached->entry), name, length) == 0) {
+        attr->node.local_name = cached->attr_id;
+        attr->qualified_name = cached->attr_id;
+        return LXB_STATUS_OK;
+    }
+#endif
     lexbor_hash_t *names = attr->node.owner_document->attrs;
     const lxb_dom_attr_data_t *data = lxb_dom_attr_data_by_qualified_name(names, name, length);
     if (!data) {
@@ -48,6 +61,9 @@ lxb_status_t gd_attribute_set_name(lxb_dom_attr_t *attr, const lxb_char_t *name,
         added->attr_id = (uintptr_t) added;
         data = added;
     }
+#ifdef __wasm__
+    *slot = data;
+#endif
     /* Cheerio mutations preserve exact keys. Keep static lowercase IDs for
      * id/class hooks; differently spelled keys get their own interned ID.
      * Both serializers can then use the stored local name without extra work. */

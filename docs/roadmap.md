@@ -66,3 +66,13 @@ The [December 12 review](history/transport-review.md) ruled out the tested
 layout, transport and queue changes for this release. Revisit the Lexbor
 pin separately if an upstream fix matters to a consumer: the newer XML
 name and selector behavior requires compatibility work.
+
+The [December 24 comparison](history/performance-review-2026-12-24.md) included
+the [scalar NodeHandle binding](history/optimization-revisit-2026-12-20.md#scalar-nodehandle-traversal)
+in both arms. The [December 25 review](history/performance-review-2026-12-25.md)
+compares traversal and selector changes with `bb27b76`. The
+[December 26 callback fix](history/attribute-callbacks-2026-12-26.md) and
+[attribute follow-up](history/attribute-followup-2026-12-26.md) improved
+the dense Wasm union, the constant setter and a native one-node callback.
+Verify the small setter differences, complete article transforms and SVG
+timings on release hosts before drawing a general performance conclusion.

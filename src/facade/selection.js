@@ -27,6 +27,21 @@ function filterIds(ids, wanted, include) {
         if (wanted.has(ids[i]) === include) result[next++] = ids[i];
     return result;
 }
+// Only these setters need per-node closures. Keep scalar reads and writes
+// from capturing their arguments on every call.
+function setObjectAttribute(target, state, name, value) {
+    return target.each(function () {
+        if (this.nodeType === 1) state.api(this).attr(name, String(value));
+    });
+}
+function htmlCallback(target, state, value) {
+    return target.each(function (i, node) {
+        const type = node.nodeType;
+        if (type !== 1 && type !== 9 && type !== 11) return;
+        const one = state.api(node);
+        one.html(value.call(node, i, one.html()));
+    });
+}
 // Methods retain selection snapshots. Helpers are bound once per facade.
 export function createSelection(context) {
     const { kernel, entry, wrap, selection, inputIds, arrayInputIds, nodeIds, query, matches, flush, edit, NodeHandle, isSelection, attributes, attributeValue, enqueue, read, attributeCallback, textCallback, mapped, until, traverseUntil, classes, content, wrapping, data, removeData } = context;
@@ -304,7 +319,7 @@ export function createSelection(context) {
                 return attributeCallback(this, state, name, value);
             }
             if (value !== null && typeof value === 'object')
-                return this.each(function () { if (this.nodeType === 1) state.api(this).attr(name, String(value)); });
+                return setObjectAttribute(this, state, name, value);
             enqueue(state, record.ids, value === null ? 2 : 1, name, value === null ? '' : String(value));
             return this;
         }
@@ -543,12 +558,7 @@ export function createSelection(context) {
             if (value === undefined)
                 return read(state, ids, 3);
             if (typeof value === 'function')
-                return this.each(function (i, node) {
-                    const type = node.nodeType;
-                    if (type !== 1 && type !== 9 && type !== 11) return;
-                    const one = state.api(node);
-                    one.html(value.call(node, i, one.html()));
-                });
+                return htmlCallback(this, state, value);
             if (typeof value === 'string' || value === null)
                 enqueue(state, ids, 4, value ?? '');
             else {

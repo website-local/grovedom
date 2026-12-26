@@ -4,17 +4,46 @@ import { load, loadFast } from '../diagnostics/index.js';
 import { load as cheerio } from 'cheerio';
 
 for (const open of [load, loadFast]) {
+  test(`${open.name} keeps tree order across overlapping chains and partially detached unions`, () => {
+    const $ = open('<main>' + '<div>'.repeat(64) + '<p>end</p>' + '</div>'.repeat(64) +
+      '</main><aside><b></b></aside>');
+    try {
+      const ancestors = $('div').get();
+      const leaf = $('p').get(0);
+      const expected = $(leaf).parents().get();
+      const actual = $([ancestors[20], leaf, ancestors[56], leaf]).parents();
+      assert.equal(actual.length, expected.length);
+      expected.forEach((node, i) => assert.equal(actual.get(i), node));
+
+      const aside = $('aside').remove();
+      const child = aside.find('b').get(0);
+      const merge = () => $(leaf).add([child, ...ancestors.slice().reverse(), aside.get(0)]);
+      // A walk down the first root can see all but two results. The sort
+      // must still group those two by root and put their parent first.
+      const detached = merge();
+      const ordered = [...ancestors, leaf, aside.get(0), child];
+      assert.equal(detached.length, ordered.length);
+      ordered.forEach((node, i) => assert.equal(detached.get(i), node));
+      $('main').prepend(aside);
+      const reattached = merge();
+      assert.equal(reattached.length, ordered.length);
+      [aside.get(0), child, ...ancestors, leaf].forEach((node, i) => assert.equal(reattached.get(i), node));
+    } finally { $.dispose(); }
+  });
+
   test(`${open.name} orders dense sibling unions and preserves partial scans on fallback`, () => {
     const $ = open('<main>' + '<i></i> '.repeat(200) + '</main><aside><b></b></aside>');
     try {
       const children = $('main').contents().get();
       const items = $('i').get(), other = $('b').get(0);
+      const sparse = items.filter((_, index) => index % 10 === 0);
       const reversed = items.slice(0, 80).reverse();
       const sameNodes = (actual, expected) => {
         assert.equal(actual.length, expected.length);
         expected.forEach((node, i) => assert.equal(actual.get(i), node));
       };
       sameNodes($(reversed).add(reversed), items.slice(0, 80));
+      sameNodes($(sparse.slice().reverse()).add(sparse), sparse);
       const middle = children.slice(180, 220);
       sameNodes($(middle[20]).add(middle.slice().reverse()), middle);
       sameNodes($(middle[20]).add([...middle, children[250]]), [...middle, children[250]]);

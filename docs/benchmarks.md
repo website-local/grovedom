@@ -13,6 +13,22 @@ The supplied 0.1.5 CI reports and the local rollback of the unqualified
 [release benchmark history](history/release-benchmarks.md#015-supplied-ci-reports-for-3764dc5-e465348-and-2faff8d).
 Hosted CI for the rollback commit remains unconfirmed.
 
+The [December 25 comparison against `bb27b76`](history/performance-review-2026-12-25.md)
+found consistent gains for large overlapping traversals and template-root
+queries. A dense Wasm union with an attribute callback took 15.3% longer.
+The [December 26 callback fix](history/attribute-callbacks-2026-12-26.md)
+cut paired median time for that `load` case by 17.7% against rebuilt
+`bb27b76` and 20.1% against the December 25 build. The earlier loss did
+not repeat in the comparison of the two older builds.
+
+In the [attribute follow-up](history/attribute-followup-2026-12-26.md),
+pooled Wasm `load` took 2.9% less time for the constant setter and 20.4%
+less for the dense callback against `bb27b76`. Native `loadFast` took
+9.4% less for one callback against December 25. The full 600-article
+demo remained inconclusive. Wasm SVG took 5.7% longer than the first
+callback fix in one panel. The combined changes remain unqualified
+for release.
+
 ## Stable `has()` target reuse, 2026-12-17
 
 The non-string `Selection.has()` path now resolves a `NodeHandle` or selection
