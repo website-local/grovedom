@@ -20,6 +20,25 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
+### Local 0.1.5 package rehearsal
+
+The runtime at `abb9db0` passed 92 release, CI and benchmark checks
+plus 166 package, compatibility and workload checks on each backend.
+The local build hashes matched the binaries used in the
+[demo comparison](benchmarks.md#local-015-candidate). All 37 Wasm and
+32 native package files matched their expected inputs and manifests.
+
+We used local test archives to exercise release integrity checks and
+Pages assembly. An isolated consumer without Cheerio passed the Node,
+browser-module, native and worker contracts. Across both loaders and
+execution modes, 64 demo outputs from the packages, Pages and its
+control matched both Cheerio configurations. The two browser VM modes
+each passed 810 cases with 35 skips.
+
+The [hosted workflow](releasing.md#verification) still needs to build,
+type-check, pack and install the candidate and compare Wasm with the
+published release. Real browser and downstream checks remain open.
+
 ### HTML attribute presence queries, 2026-12-26
 
 The [selector regression test](../test/selector-guards.test.mjs) compares

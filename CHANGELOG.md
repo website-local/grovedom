@@ -2,8 +2,17 @@
 
 ## 0.1.5 (unreleased)
 
-- Order dense sibling selections such as `odds.add(evens)` in a bounded
-  walk. Sparse and mixed-parent selections retain the general tree sort.
+- Avoid revisiting shared paths in unfiltered `parents()`, `nextAll()`,
+  `prevAll()` and `siblings()`. Order dense unions such as `odds.add(evens)`
+  with a bounded sibling or tree walk. Fall back to the general sort when
+  the walk cannot collect every result within its limit.
+- Check HTML attribute presence during tag searches such as `find('a[href]')`.
+  Each search resolves the names once across all roots and sees edits made
+  since the previous search. XML and attribute value comparisons keep their
+  existing behavior.
+- Reduce work in `attr(name, callback)` on mixed selections and in buffered
+  Wasm writes. Callbacks keep the original positions and observe changes
+  made by earlier callbacks.
 - Share live attribute proxy methods across nodes. Inherited properties no
   longer supply node attributes, override text edits, redirect selectors or
   let disposal clear another object's selector map.
@@ -11,16 +20,18 @@
   the captured node ID directly. They still observe pending writes. Replacing
   selection members with `splice` or `merge` changes subsequent reads.
 - Apply eligible fixed-string `addClass` and `removeClass` calls in one kernel
-  edit. A nonempty selection observes earlier buffered errors before the edit;
-  an empty selection does not flush. Class callback results apply to the live
-  class. Returning `''` or an array with no tokens does not force an extra read.
+  edit. Nonempty selections observe earlier buffered errors before the edit.
+  Empty selections do not flush. Class callbacks update the live class.
+  Returning `''` or an array with no tokens avoids an extra read.
 - Walk eligible string `closest()` searches in the kernel and reject impossible
   immediate parents in child-selector queries. The context of `closest` is
-  exclusive; when all origins are the context, no DOM read is required.
-- Resolve bounded `index(array)` targets without a temporary ID buffer while
+  exclusive. When all origins are the context, no DOM read is required.
+- Reuse node and selection targets within a `has()` or `closest()` call.
+  Resolve bounded `index(array)` targets without a temporary ID buffer while
   validating every node and preserving array getter and disposal behavior.
 
-The public API and explicit disposal contract are unchanged. See the
+This release remains experimental. The public API and explicit document
+disposal contract are unchanged. See the
 [correctness checks](docs/testing.md#current-qualification) and
 [performance results and limits](docs/benchmarks.md#current-result).
 

@@ -8,6 +8,47 @@ compatible parser configuration, with acceptable sustained memory. Include
 bindings, callbacks, serialization and disposal. Whole-downloader elapsed time
 and browser timings answer different questions.
 
+### Local 0.1.5 candidate
+
+The runtime at `abb9db0` used **3.62% less time** than the preceding
+development baseline `bb27b76` across 16 demo configurations. This comparison
+does not measure the change from published 0.1.4. Each percentage uses
+`100 × (1 / median(baseline time / candidate time) − 1)` over paired
+blocks. Negative values mean less time. The overall and per-loader
+figures use the geometric mean of equally weighted time ratios.
+
+| Backend and loader | Articles 120 | Articles 600 | Sitemap 600 | SVG 300 | Mean |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pooled Wasm `load` | −2.26% | +1.15% | +0.07% | −8.38% | −2.43% |
+| Pooled Wasm `loadFast` | −2.82% | −0.84% | +1.57% | −10.88% | −3.36% |
+| Native `load` | −9.61% | +0.35% | −5.55% | −0.41% | −3.89% |
+| Native `loadFast` | −7.13% | +0.36% | −5.99% | −6.16% | −4.77% |
+
+Eleven medians fell. The [nominal 95% intervals](#reading-noisy-pairs)
+excluded a tie for four improvements and none of the five increases.
+The largest increase, Wasm `loadFast` on the sitemap, had a range of
+−4.38% to +8.23%. The identical baselines differed by up to 5.96%.
+The second baseline gave a 3.00% overall reduction. The independent
+probe retained 1,637 of 2,304 blocks and gave a 4.04% reduction.
+
+Each backend and loader used 12 fresh processes, rotating three independent
+module graphs through all six orders. Each process ran 12 mirrored blocks
+per demo after 36 warmups. Two native `loadFast` attempts timed out before
+recording any timings and completed on retry. All 110,592 outputs matched
+Cheerio 1.2.0. The [local checks](testing.md#html-attribute-presence-queries-2026-12-26)
+cover both packages. Verify the candidate against 0.1.4 on release hosts.
+
+On 2,048 search roots, `a7fa4d9` repeated tag and attribute lookups at
+each root. Resolving both names once per search fixed five slow cases.
+They took 40.24–73.40% less time than `cf59e8b`, the version before
+either selector change. Exact-value searches took 5.49% longer on Wasm
+and 7.38% longer on native against one copy of that baseline. Against
+the second copy the differences were −1.89% and +1.62%. Both original
+intervals included a tie. The effect on value comparisons remains
+uncertain.
+
+### Earlier 0.1.5 development results
+
 The supplied 0.1.5 CI reports and the local rollback of the unqualified
 `2faff8d` wrapper-record change are recorded in the
 [release benchmark history](history/release-benchmarks.md#015-supplied-ci-reports-for-3764dc5-e465348-and-2faff8d).
