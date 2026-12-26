@@ -125,7 +125,8 @@ static lxb_status_t gd_find_compatibility(gd_document *doc, lxb_dom_node_t *root
 
 /* For tag[attr], both tests apply to the same element. Inspect the parsed
  * selectors so escapes, comments, and invalid CSS keep the parser's rules. */
-static int gd_tag_with_attribute(const lxb_css_selector_list_t *plan) {
+static int gd_tag_with_attribute(const gd_document *doc, const lxb_css_selector_list_t *plan) {
+    if (doc->xml || doc->templates || doc->selector_custom || doc->selector_guard) return 0;
     const lxb_css_selector_t *tag = plan->first, *attr = plan->last;
     return !plan->next && tag->next == attr &&
         tag->type == LXB_CSS_SELECTOR_TYPE_ELEMENT && attr->type == LXB_CSS_SELECTOR_TYPE_ATTRIBUTE &&
@@ -160,21 +161,12 @@ static inline lxb_status_t gd_find_tag(gd_document *doc, lxb_dom_node_t *root, l
     return LXB_STATUS_OK;
 }
 
-/* Keep the extra traversal out of gk_query. Inlining both walks slowed
- * plain tag searches on Wasm. Only ordinary finds reach this point. */
-__attribute__((noinline)) static lxb_status_t gd_find_plan(gd_document *doc,
-    lxb_dom_node_t *root, lxb_css_selector_list_t *plan) {
-    if (doc->xml || !gd_tag_with_attribute(plan))
-        return lxb_selectors_find(doc->selectors, root, plan, gd_collect, doc);
-
-    /* Use the same IDs as the general matcher. A name missing when we
-     * cached the plan can appear after an insertion, rename or write. */
-    lxb_tag_id_t tag = lxb_tag_id_by_name(doc->html->dom_document.tags,
-        plan->first->name.data, plan->first->name.length);
-    if (!tag) return LXB_STATUS_OK;
-    const lxb_dom_attr_data_t *attr = lxb_dom_attr_data_by_local_name(doc->html->dom_document.attrs,
-        plan->last->name.data, plan->last->name.length);
-    return attr ? gd_find_tag(doc, root, tag, attr, 0) : LXB_STATUS_OK;
+/* Keep the attribute walk separate so Wasm can specialize the plain tag
+ * loop in gk_query. Only ordinary finds reach this point. */
+__attribute__((noinline)) static lxb_status_t gd_find_plan(gd_document *doc, lxb_dom_node_t *root,
+    lxb_css_selector_list_t *plan, lxb_tag_id_t tag, const lxb_dom_attr_data_t *attribute) {
+    if (attribute) return gd_find_tag(doc, root, tag, attribute, 0);
+    return lxb_selectors_find(doc->selectors, root, plan, gd_collect, doc);
 }
 
 static lxb_status_t gd_mark_match(lxb_dom_node_t *node, lxb_css_selector_specificity_t specificity, void *context) {
@@ -369,7 +361,8 @@ const gd_result *gk_query(gd_document *doc, const uint32_t *ids, size_t count, i
     int template_scopes = doc->templates && scoped && count > 1;
     doc->selector_context = (gd_selector_context) {0};
     lxb_css_selector_list_t *plan = NULL;
-    lxb_tag_id_t simple_tag = 0;
+    lxb_tag_id_t simple_tag = 0, attribute_tag = 0;
+    const lxb_dom_attr_data_t *attribute = NULL;
     int possible;
     if (!template_scopes && gd_selector_plain_tag(doc->input.data, doc->input.length)) {
         if (doc->xml) {
@@ -384,7 +377,15 @@ const gd_result *gk_query(gd_document *doc, const uint32_t *ids, size_t count, i
         if (doc->selector_custom) doc->selector_guard = NULL;
         possible = gd_selector_guard_prepare(doc, !match && count == 1 && ids[0] == 1);
         if (doc->error_code) return gd_failed();
-        simple_tag = gd_selector_simple_tag(doc);
+        if (!match && gd_tag_with_attribute(doc, plan)) {
+            /* All roots share the document's name tables. Look up both IDs
+             * once per find. A later edit can make a missing name valid. */
+            attribute_tag = lxb_tag_id_by_name(doc->html->dom_document.tags,
+                plan->first->name.data, plan->first->name.length);
+            if (attribute_tag) attribute = lxb_dom_attr_data_by_local_name(doc->html->dom_document.attrs,
+                plan->last->name.data, plan->last->name.length);
+            possible = attribute != NULL;
+        } else simple_tag = gd_selector_simple_tag(doc);
     }
     gd_results_reset(doc);
     if (!possible) return gd_result_set(doc, match == GD_QUERY_ANY ? GD_NUMBER : GD_IDS, doc->results, 0, 0);
@@ -434,7 +435,7 @@ const gd_result *gk_query(gd_document *doc, const uint32_t *ids, size_t count, i
         else if (match) status = (doc->templates || doc->selector_custom || doc->selector_guard) ? gd_match_template(doc, node, gd_fragment_boundary(node->parent), plan) : lxb_selectors_match_node(doc->selectors, node, plan, gd_collect, doc);
         else if (doc->selector_custom || doc->selector_guard) status = gd_find_compatibility(doc, node, plan, cross_fragments);
         else if (doc->templates) status = cross_fragments ? gd_find_templates(doc, node, plan) : gd_find_fragment(doc, node, plan, gd_collect);
-        else status = gd_find_plan(doc, node, plan);
+        else status = gd_find_plan(doc, node, plan, attribute_tag, attribute);
         doc->html->dom_document.compat_mode = mode;
         if (status != LXB_STATUS_OK || doc->error_code) {
             doc->selector_context = (gd_selector_context) {0};

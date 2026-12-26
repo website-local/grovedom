@@ -198,8 +198,9 @@ costs and the reasons to keep the command format and flush boundaries.
   strings with surrogate code units, whole-class toggles and large removals
   retain their JavaScript handling.
 - For a single HTML selector such as `a[href]`, the kernel checks attribute
-  presence on matching tags during the existing descendant walk. Each find
-  resolves the parsed names again so a cached query sees later insertions
+  presence on matching tags during the existing descendant walk. Each
+  `find` resolves the tag and attribute names once for all query roots.
+  The next search resolves them again so cached selectors see insertions
   and edits. Value comparisons, XML, templates and selectors that need
   compatibility matching keep their existing evaluators.
 - Selector guards can reject a child-selector branch using a necessary
