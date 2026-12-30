@@ -15,7 +15,13 @@
   made by earlier callbacks.
 - Share live attribute proxy methods across nodes. Inherited properties no
   longer supply node attributes, override text edits, redirect selectors or
-  let disposal clear another object's selector map.
+  let disposal clear another object's selector map. Whole-class toggles
+  restore only classes saved on the same node.
+- Match Cheerio when `val()` reads text or selected options across several
+  controls. Form serialization now includes selects and textareas with
+  `type="button"` and named disabled `keygen` controls. Both `serialize()`
+  and `serializeArray()` read controls without caching a wrapper for
+  every field.
 - Named attribute reads on nonempty `loadFast()` selections from `eq(i)` use
   the captured node ID directly. They still observe pending writes. Replacing
   selection members with `splice` or `merge` changes subsequent reads.

@@ -8,8 +8,8 @@ const urlSourceTags = new Set(['img', 'iframe', 'audio', 'video', 'source']);
 const invalidAttributeName = /[\x20\t\r\n\f\0"'<>/=]/;
 const whitespace = /\s/;
 const whitespaceRun = /\s+/;
-const excludedHTMLControl = /^(?:submit|button|image|reset|file)$/i;
-const excludedXMLControl = /^(?:submit|button|image|reset|file)$/;
+const excludedHTMLControl = /^(?:submit|image|reset|file)$/i;
+const excludedXMLControl = /^(?:submit|image|reset|file)$/;
 const checkableHTMLControl = /^(?:checkbox|radio)$/i;
 const checkableXMLControl = /^(?:checkbox|radio)$/;
 const lineBreak = /\r?\n/g;
@@ -44,7 +44,42 @@ function htmlCallback(target, state, value) {
 }
 // Methods retain selection snapshots. Helpers are bound once per facade.
 export function createSelection(context) {
-    const { kernel, entry, wrap, selection, inputIds, arrayInputIds, nodeIds, query, matches, flush, edit, NodeHandle, isSelection, attributes, attributeValue, enqueue, read, attributeCallback, textCallback, mapped, until, traverseUntil, classes, content, wrapping, data, removeData } = context;
+    const { kernel, entry, wrap, selection, inputIds, arrayInputIds, nodeIds, query, matches, flush, edit, NodeHandle, isSelection, attributes, attributeValue, enqueue, read, attributeCallback, textCallback, mapped, until, traverseUntil, classes, toggledClass, content, wrapping, data, removeData } = context;
+    // The first tag determines the getter. Cheerio reads text and searches
+    // for options across the selection, but attributes come from its first node.
+    function controlValue(state, ids, tag) {
+        if (tag === 'textarea') return read(state, ids, 2);
+        if (tag === 'select') {
+            const roots = typeof ids === 'number' ? Uint32Array.of(ids) : ids;
+            const selected = query(state, 'option:selected', roots);
+            if (attributeValue(state, ids, 'multiple')) {
+                const length = selected.length, values = new Array(length);
+                for (let i = 0; i < length; i++) values[i] = read(state, selected[i], 2);
+                return values;
+            }
+            return attributeValue(state, selected, 'value');
+        }
+        return tag === 'input' || tag === 'button' || tag === 'option' ? attributeValue(state, ids, 'value') : undefined;
+    }
+    function appendControl(state, id, tag, result) {
+        if (tag !== 'input' && tag !== 'select' && tag !== 'textarea' && tag !== 'keygen') return;
+        // Cheerio's :enabled ignores disabled on keygen and :button only
+        // matches inputs among these four controls.
+        if (tag !== 'keygen' && read(state, id, 1, 'disabled') !== undefined) return;
+        const name = read(state, id, 1, 'name');
+        if (!name) return;
+        const type = read(state, id, 1, 'type');
+        if (type) {
+            if ((state.xml ? excludedXMLControl : excludedHTMLControl).test(type)) return;
+            if (tag === 'input' && (state.xml ? type === 'button' : /^button$/i.test(type))) return;
+            const checkable = state.xml ? checkableXMLControl : checkableHTMLControl;
+            if (checkable.test(type) && read(state, id, 1, 'checked') === undefined) return;
+        }
+        const value = controlValue(state, id, tag) ?? '';
+        if (Array.isArray(value)) {
+            for (const item of value) result.push({ name, value: item.replace(lineBreak, '\r\n') });
+        } else result.push({ name, value: value.replace(lineBreak, '\r\n') });
+    }
     function setProperty(source, name, value) {
         const { state, ids } = entry(source);
         if (name === 'namespace')
@@ -522,10 +557,10 @@ export function createSelection(context) {
             for (let i = 0, length = ids.length; i < length; i++) {
                 const id = ids[i];
                 if (read(state, id, 6) !== 1) continue;
-                const old = read(state, id, 1, 'class') ?? '', data = wrap(state, id)._state;
-                if (old) data.savedClass = old;
+                const old = read(state, id, 1, 'class') ?? '';
+                const next = toggledClass(wrap(state, id)._state, old, value);
                 one[0] = id;
-                enqueue(state, one, 1, 'class', value === false || old ? '' : data.savedClass ?? '');
+                enqueue(state, one, 1, 'class', next);
             }
             return this;
         }
@@ -767,23 +802,8 @@ export function createSelection(context) {
         }
         val(value) {
             const { state, ids } = entry(this);
-            if (value === undefined) {
-                if (!ids.length)
-                    return undefined;
-                const first = ids.length === 1 ? ids : ids.subarray(0, 1), name = read(state, first, 5);
-                if (name === 'textarea')
-                    return read(state, first, 2);
-                if (name === 'select') {
-                    const selected = query(state, 'option:selected', first);
-                    if (attributeValue(state, first, 'multiple')) {
-                        const length = selected.length, values = new Array(length);
-                        for (let i = 0; i < length; i++) values[i] = read(state, selected[i], 2);
-                        return values;
-                    }
-                    return attributeValue(state, selected, 'value');
-                }
-                return name === 'input' || name === 'button' || name === 'option' ? attributeValue(state, first, 'value') : undefined;
-            }
+            if (value === undefined)
+                return ids.length ? controlValue(state, ids, read(state, ids[0], 5)) : undefined;
             if (typeof value === 'function')
                 return this.each(function (i, node) { const one = state.api(node); one.val(value.call(node, i, one.val())); });
             if (!ids.length) return this;
@@ -814,24 +834,17 @@ export function createSelection(context) {
             return name === 'input' || name === 'button' || name === 'option' ? this.attr('value', value) : undefined;
         }
         serializeArray() {
-            const { state } = entry(this), fields = [], result = [];
-            const excluded = state.xml ? excludedXMLControl : excludedHTMLControl;
-            const checkable = state.xml ? checkableXMLControl : checkableHTMLControl;
-            this.each(function () {
-                if (this.name === 'form') {
-                    for (const node of state.api(this).find('input,select,textarea,keygen')) fields.push(node);
-                } else fields.push(this);
-            });
-            for (const node of fields) {
-                const field = state.api(node), name = field.attr('name'), type = field.attr('type') ?? '';
-                if (!name || field.attr('disabled') !== undefined) continue;
-                const tag = node.name;
-                if ((tag !== 'input' && tag !== 'select' && tag !== 'textarea' && tag !== 'keygen') || excluded.test(type) || (checkable.test(type) && field.attr('checked') === undefined))
-                    continue;
-                const value = field.val() ?? '';
-                if (Array.isArray(value)) {
-                    for (const item of value) result.push({ name, value: String(item).replace(lineBreak, '\r\n') });
-                } else result.push({ name, value: String(value).replace(lineBreak, '\r\n') });
+            const { state, ids } = entry(this), result = [];
+            // Expand each form in place to keep duplicates and original field order.
+            for (let i = 0; i < ids.length; i++) {
+                const id = ids[i], tag = read(state, id, 5);
+                if (tag === 'form') {
+                    const fields = query(state, 'input,select,textarea,keygen', Uint32Array.of(id));
+                    for (let j = 0; j < fields.length; j++) {
+                        const field = fields[j];
+                        appendControl(state, field, read(state, field, 5), result);
+                    }
+                } else appendControl(state, id, tag, result);
             }
             return result;
         }

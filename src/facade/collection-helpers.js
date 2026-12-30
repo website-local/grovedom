@@ -2,6 +2,15 @@ import { alive, empty } from './common.js';
 const classToken = /\S+/g;
 const whitespaceRun = /\s+/;
 const surrogate = /[\uD800-\uDFFF]/;
+// Keep saved classes private and allocate the slot only when a node needs it.
+const savedClass = Symbol('savedClass');
+function toggledClass(record, current, value) {
+    if (current) {
+        record[savedClass] = current;
+        return '';
+    }
+    return value === false ? '' : record[savedClass] ?? '';
+}
 export function createCollectionHelpers(context) {
     const { kernel, isSelection, NodeHandle, wrap, selection, inputIds, nodeIds, entry, edit, enqueue, flush, traverseUntil } = context;
     class MappedCollection extends Array {
@@ -150,10 +159,7 @@ export function createCollectionHelpers(context) {
             }
             if (action === 'toggle' && (next === undefined || typeof next === 'boolean')) {
                 const old = one.attr('class') ?? '';
-                const data = node._state;
-                if (old)
-                    data.savedClass = old;
-                one.attr('class', next === false || old ? '' : data.savedClass ?? '');
+                one.attr('class', toggledClass(node._state, old, next));
                 return;
             }
             let requested = fixed;
@@ -275,5 +281,5 @@ export function createCollectionHelpers(context) {
         }
         return source;
     }
-    return { mapped, until, classTokens, classes, wrapping, content };
+    return { mapped, until, classTokens, classes, toggledClass, wrapping, content };
 }

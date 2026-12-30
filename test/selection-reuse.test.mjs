@@ -162,6 +162,26 @@ for (const open of [load, loadFast]) {
     }
   });
 
+  test(`${open.name} whole-class toggles ignore inherited saved classes`, () => {
+    const $ = open('<i></i><b class="original"></b>');
+    const previous = Object.getOwnPropertyDescriptor(Object.prototype, 'savedClass');
+    try {
+      Object.defineProperty(Object.prototype, 'savedClass', {
+        value: 'unrelated', configurable: true, writable: false,
+      });
+      const empty = $('i'), named = $('b');
+      assert.equal(empty.toggleClass().attr('class'), '');
+      assert.equal(named.toggleClass(false).attr('class'), '');
+      assert.equal(empty.toggleClass(() => true).attr('class'), '');
+      assert.equal(named.toggleClass(() => true).attr('class'), 'original');
+      assert.equal(named.toggleClass(() => false).toggleClass(true).attr('class'), 'original');
+    } finally {
+      if (previous) Object.defineProperty(Object.prototype, 'savedClass', previous);
+      else delete Object.prototype.savedClass;
+      $.dispose();
+    }
+  });
+
   test(`${open.name} does not consult or clear an inherited selector cache`, () => {
     const previous = Object.getOwnPropertyDescriptor(Object.prototype, 'selectorAliases');
     const inherited = new Map([['i:contains(A)', 'b']]);

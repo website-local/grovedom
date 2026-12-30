@@ -8,6 +8,48 @@ compatible parser configuration, with acceptable sustained memory. Include
 bindings, callbacks, serialization and disposal. Whole-downloader elapsed time
 and browser timings answer different questions.
 
+### Form serialization and class toggles, 2026-12-30
+
+Relative to `c02b782`, form serialization took **32.02% less time** across
+20 equally weighted configurations. Each replay parsed the document, selected
+the form or fields, called `serialize()` and disposed the document. The table
+shows elapsed time changes computed from the median paired time ratio.
+Negative values mean less time.
+
+| Backend and loader | Disabled XML | Mixed form | Direct fields | Selects | Two inputs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pooled Wasm `load` | −61.99% | −41.26% | −45.52% | −21.33% | −14.37% |
+| Pooled Wasm `loadFast` | −45.93% | −30.87% | −32.39% | −14.12% | −9.17% |
+| Native `load` | −54.71% | −37.54% | −41.92% | −20.56% | −9.62% |
+| Native `loadFast` | −41.78% | −27.29% | −31.79% | −11.02% | −9.24% |
+
+Serializing 4,096 disabled XML inputs previously added 4,097 cached wrappers.
+It now adds none. The mixed form repeats a named input, disabled input,
+checked checkbox and textarea 100 times. Direct selection uses those same
+400 controls. The select case has 100 two-option selects. All five cases
+improved against both baseline copies in all four configurations. The
+[nominal 95% intervals](#reading-noisy-pairs) excluded ties. Whole-class
+toggles on 256 nodes ranged from 2.49% less time to 0.60% more, with a tie
+inside each interval.
+
+The **16 shared demo configurations were effectively flat** at 0.14% more
+time overall. The second baseline gave 0.13% more and the probe-filtered
+result was 0.19% more. Native `load` on the sitemap took 3.68% longer
+(−0.04% to +6.99%) and 4.00% longer against the second baseline
+(+1.51% to +7.68%). The difference reversed in a separate comparison.
+Pooled Wasm `loadFast` on the sitemap took 1.74% longer (−1.59% to +7.77%).
+A separate text callback loop showed no consistent sitemap benefit across
+both backends and loaders, so it was left out.
+
+Each panel used six fresh processes rotating two copies of the baseline
+and one candidate through all six module loading orders. Each process ran
+12 mirrored blocks per workload after warmup. The time change is
+`100 × (1 / median(baseline time / candidate time) − 1)`, with geometric
+means across configurations. All 172,512 final outputs matched Cheerio
+1.2.0. The independent probe kept 2,867 of 2,880 blocks.
+The hosted workflow still needs to compare the candidate with
+published 0.1.4.
+
 ### Local 0.1.5 candidate
 
 The runtime at `abb9db0` used **3.62% less time** than the preceding

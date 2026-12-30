@@ -15,6 +15,36 @@ test('successful form values and serialization follow Cheerio, including its fie
   } finally { $.dispose(); }
 });
 
+for (const xml of [false, true]) test(`form serialization follows Cheerio's control-specific filters in ${xml ? 'XML' : 'HTML'}`, () => {
+  const source = '<form><input type="button" name="skip"/><input type="BUTTON" name="upper" value="1"/>' +
+    '<textarea type="button" name="text">one\ntwo</textarea>' +
+    '<select type="button" name="choice"><option selected="selected" value="a">A</option></select>' +
+    '<keygen disabled="disabled" name="key"/><input disabled="disabled" name="off"/></form>';
+  const $ = load(source, { xml }), c = cheerio(source, { xml });
+  try {
+    for (const selector of ['form', 'input,textarea,select,keygen']) {
+      assert.deepEqual($(selector).serializeArray(), c(selector).serializeArray());
+      assert.equal($(selector).serialize(), c(selector).serialize());
+    }
+  } finally { $.dispose(); }
+});
+
+for (const xml of [false, true]) test(`val uses the whole selection for textarea text and selected options in ${xml ? 'XML' : 'HTML'}`, () => {
+  const source = '<form><textarea>a</textarea><textarea>b</textarea>' +
+    '<select multiple="multiple"><option selected="selected" value="c">C</option></select>' +
+    '<select><option selected="selected" value="d">D</option></select>' +
+    '<input value="first"/><input value="second"/></form>';
+  function values($) {
+    const result = [$('textarea').val(), $('select').val(), $('input').val()];
+    $('select').first().empty().removeAttr('multiple');
+    result.push($('select').val());
+    return result;
+  }
+  const $ = load(source, { xml });
+  try { assert.deepEqual(values($), values(cheerio(source, { xml }))); }
+  finally { $.dispose(); }
+});
+
 test('URL properties resolve only the element/property combinations supported by Cheerio', () => {
   const source = '<a href="/x"></a><area href="/x"><link href="/x"><div href="/x" src="/x"></div><img src="/x"><script src="/x"></script><iframe src="/x"></iframe>';
   const $ = load(source, { baseURI: 'https://example.test/base' }), c = cheerio(source, { baseURI: 'https://example.test/base' });
