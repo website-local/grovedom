@@ -94,7 +94,7 @@ use `await init()` to resolve the binary from the package root.
 
 | Entry | Scope |
 |---|---|
-| [grovedom](packages/wasm/README.md) | Primary. CI covers Linux Node 22/24 and macOS/Windows Node 24. |
+| [grovedom](packages/wasm/README.md) | Primary. CI covers Node 22 and 24 on Linux and Node 24 on Windows. |
 | `grovedom/browser` | Best-effort. [Reported browser runs](docs/testing.md#reported-browser-runs) cover selected Firefox and Chromium cases; WebKit is unqualified. |
 | [grovedom-native](packages/native/README.md) | Separate Node-API package for Linux x64 with glibc 2.35+. No Wasm fallback. |
 

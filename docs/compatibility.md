@@ -168,9 +168,10 @@ inconsistent cloned-root links or neighboring-node deletion in self-replacement.
 
 Experimental **0.1.4** has scoped [namespace, decoder and package qualification](testing.md#published-014)
 and reported development and release CI passes for the corrected release.
-The CI matrix covers Linux Node 22.0.0/22/24 and pooled Wasm on Windows/macOS
-with Node 24, including packed installs. Native remains Linux x64/glibc only;
-[release policy](releasing.md) defines that baseline.
+CI tests pooled Wasm on Linux (Node 22.0.0, 22 and 24) and Windows (Node 24).
+On both platforms, CI also installs and tests the package from its tarball.
+The native package targets Linux x64 with glibc, as described in the
+[release policy](releasing.md).
 The reported 0.1.1 Firefox 150 and Chromium 140
 [correctness-page runs](testing.md#reported-browser-runs)
 each pass 810 cases with 35 skips and no failures. WebKit and broader browser API

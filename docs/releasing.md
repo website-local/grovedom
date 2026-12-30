@@ -15,8 +15,9 @@ sustained memory and broader browser/archive qualification remain [open](roadmap
 
 ## Verification
 
-CI and releases share `verify.yml`. Its eleven jobs cover two builds, sanitizers,
-package assembly, five OS/Node groups, a diagnostic benchmark and the final gate:
+CI and releases share the ten jobs in `verify.yml`. The final gate requires both
+builds, all four OS/Node test groups, sanitizers, package assembly and the
+diagnostic benchmark to pass.
 
 - Fingerprint-verified Lexbor and SHA-256-verified WASI SDK 25 libraries. The
   exact WASI archive pins and selected LLVM major versions and runner images
@@ -24,9 +25,9 @@ package assembly, five OS/Node groups, a diagnostic benchmark and the final gate
   Hosted Wasm uses Ubuntu 24.04/Clang 19; native uses Ubuntu 22.04/Clang 15.
   APT may select later patch releases within those LLVM majors. Local scripts
   use existing tools and install no compilers.
-- Linux: pooled Wasm and native suites on Node 22.0.0, 22 and 24. The Node 22
-  job also runs global and document heaps. Windows and macOS run pooled Wasm
-  on Node 24. See the [workflow matrix](../.github/workflows/verify.yml) and
+- Linux runs the pooled Wasm and native suites on Node 22.0.0, 22 and 24.
+  The Node 22 job also tests the global and document heaps. Windows runs pooled
+  Wasm on Node 24. See the [workflow matrix](../.github/workflows/verify.yml) and
   [per-group test plan](../scripts/ci/test-plan.mjs).
 - Native ASan/UBSan, leaks, owned-buffer failures, 200 seeded cases per backend,
   64 sanitized cases, standalone declarations and portable browser graph checks.

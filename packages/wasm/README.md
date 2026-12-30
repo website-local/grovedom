@@ -185,7 +185,7 @@ detached-node insertion callbacks differ from Cheerio. Unsupported options are
 rejected; there is no automatic Cheerio fallback. Streams, network loading,
 encoding sniffing, script execution and browser layout are outside this API.
 
-CI covers Node 22/24 on Linux and Node 24 on macOS and Windows. The separate
+CI covers Node 22 and 24 on Linux and Node 24 on Windows. The separate
 [grovedom-native package](https://www.npmjs.com/package/grovedom-native) provides
 a Linux x64/glibc Node-API backend. Packages have independent initialization and
 node identities; switching packages does not transfer existing documents.
