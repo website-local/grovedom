@@ -13,6 +13,7 @@ export function wasmDiagnostics({ profile = false, growth = false, lifecycle = f
         Object.assign(imports.env, { growth_now: () => performance.now(), growth_sample: (pages, milliseconds) => { counters.calls++; counters.pages += pages; counters.milliseconds += milliseconds; } });
     function inspect(context) {
         const { kernel, shared, acquire, release, input, check, fail, perDocument, pool, cstring } = context;
+        const documentRecords = context.heap === 'document' ? new WeakMap() : null;
         const live = new Set();
         const statsOf = runtime => new Uint32Array(runtime.memory.buffer, runtime.gk_stats(), 5);
         let retiredAllocations = 0, peakBytes = 0;
@@ -27,7 +28,8 @@ export function wasmDiagnostics({ profile = false, growth = false, lifecycle = f
                 memoryBytes += runtime.memory.buffer.byteLength;
             }
             for (const ref of live) {
-                const runtime = ref.deref();
+                const target = ref.deref();
+                const runtime = documentRecords ? target?.runtime : target;
                 if (!runtime)
                     continue;
                 const values = statsOf(runtime);
@@ -73,7 +75,12 @@ export function wasmDiagnostics({ profile = false, growth = false, lifecycle = f
         return {
             create(handle, runtime) {
                 tracking?.create();
-                const ref = new WeakRef(runtime);
+                // WeakRef keeps its target alive through the current job. A fresh
+                // heap needs a detachable record so disposal can drop the runtime
+                // and stats() cannot keep the owner alive by reading the record.
+                const target = documentRecords ? { runtime } : runtime;
+                documentRecords?.set(handle, target);
+                const ref = new WeakRef(target);
                 live.add(ref);
                 handle._state.diagnosticReference = ref;
                 return ref;
@@ -82,6 +89,10 @@ export function wasmDiagnostics({ profile = false, growth = false, lifecycle = f
                 tracking?.dispose();
                 live.delete(handle._state.diagnosticReference);
                 handle._state.diagnosticReference = null;
+                if (documentRecords) {
+                    documentRecords.get(handle).runtime = null;
+                    documentRecords.delete(handle);
+                }
             },
             collected(ref) { tracking?.collected(); live.delete(ref); },
             retire(runtime) { tracking?.retire(runtime); retiredAllocations += statsOf(runtime)[3]; },

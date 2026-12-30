@@ -11,8 +11,10 @@ for (const heap of ['pool', 'global', 'document']) {
     const sibling = kernel.create('<p>sibling</p>', true, false);
     const foreign = other.create('<p>foreign</p>', true, false);
     const retained = owner._state, runtime = retained.runtime;
+    const observation = retained.diagnosticReference;
     const read = handle => kernel.read(handle, 2, kernel.query(handle, 'p', Uint32Array.of(1), false), '');
     try {
+      assert.equal(kernel.stats().liveDocuments, 2);
       assert.equal(read(owner), 'first');
       assert.equal(Object.isFrozen(owner), true);
       assert.throws(() => { owner._state = {}; }, TypeError);
@@ -22,11 +24,19 @@ for (const heap of ['pool', 'global', 'document']) {
       }
       kernel.dispose(owner);
       kernel.dispose(owner);
+      assert.equal(kernel.stats().liveDocuments, 1);
       assert.equal(retained.pointer, 0);
       assert.equal(retained.runtime, null);
       assert.equal(retained.bytes, null);
       assert.equal(retained.words, null);
       const pending = [retained], seen = new Set();
+      // WeakRef keeps its target alive through this job, even after dispose.
+      if (heap === 'document') {
+        const target = observation.deref();
+        assert.notEqual(target, owner);
+        assert.notEqual(target, retained);
+        pending.push(target);
+      }
       while (pending.length) {
         const value = pending.pop();
         if (!value || typeof value !== 'object' || seen.has(value)) continue;

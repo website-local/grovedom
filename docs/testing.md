@@ -20,6 +20,49 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
+### Forms, class toggles and Wasm diagnostics, 2026-12-30
+
+[Form tests](../test/consumer-semantics.test.mjs) compare HTML and XML
+control filtering and multi-element `val()` with Cheerio 1.2.0. A local
+comparison matched all 192 serialization outputs per configuration across
+both loaders and execution modes. It included repeated forms, detached
+controls and edits.
+The [wide-form test](../test/form-width.test.mjs) checks that 130,000
+disabled inputs leave the wrapper cache unchanged. Its isolated native
+run used about 121 MiB peak sampled RSS, down from 173 MiB.
+[Whole-class toggles](../test/selection-reuse.test.mjs) ignore inherited
+saved values in scalar and callback calls.
+
+The local run covered 87 of 93 test files in bounded groups, with no
+failures or cancellations. The totals below exclude child-process fixtures
+for lifecycle, repeated insertions, selector nesting and Wasm memory. Those
+passed separately. Six CI and command-line files remain for hosted testing.
+
+| Configuration | Passed | Skipped |
+| --- | ---: | ---: |
+| Pooled Wasm | 2,926 | 51 |
+| Global Wasm | 2,925 | 52 |
+| Per-document Wasm | 2,925 | 52 |
+| Native | 2,917 | 60 |
+
+Each configuration also completed 400 seeded cases (seed 30122617) in both
+execution modes. All ended with zero live documents and backing bytes.
+With a fresh Wasm heap per document, weak references in development
+diagnostics kept discarded runtimes alive throughout the synchronous run.
+The run exceeded the 192 MiB sampled RSS limit. Tracking the owner directly
+interfered with finalization when reading counters. A detachable diagnostic
+record fixed both problems. The full run then completed in one process
+at about 90 MiB sampled peak. [Owner tests](../test/wasm-owner-state.test.mjs)
+check live counts and the diagnostic reference after disposal.
+
+The rebuilt native binary matched the reviewed one exactly. The Wasm
+build differed only in compiler-generated function name suffixes. Staged
+Node, browser-module, native and worker contracts passed. All 64 packaged
+demo outputs matched both Cheerio configurations. The standard and fallback
+browser VMs each passed 810 cases with 35 skips. Hosted builds, installation
+from npm archives, real browsers and downstream checks remain open.
+See the [paired measurements](benchmarks.md#form-serialization-and-class-toggles-2026-12-30).
+
 ### Local 0.1.5 package rehearsal
 
 The runtime at `abb9db0` passed 92 release, CI and benchmark checks
