@@ -6,3 +6,4 @@ const api = await import(workerData);
 parentPort.postMessage(checkPackage(api, {
   onCase(name, execution) { parentPort.postMessage({ phase: 'case', name, execution }); },
 }));
+parentPort.close();

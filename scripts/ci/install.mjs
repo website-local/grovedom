@@ -30,4 +30,8 @@ for (const name of names) {
 }
 for (const file of ['package-contract.mjs', 'review-contract.mjs', 'selection-mode-contract.mjs', 'package-consumer.mjs', 'package-consumer-worker.mjs'])
   copyFileSync(new URL(`test/${file}`, source), join(consumer, file));
-execFileSync(process.execPath, ['package-consumer.mjs', target], { cwd: consumer, stdio: 'inherit' });
+// Leave time for the 30-second worker timeout to report its phase. A stuck
+// worker can keep the consumer alive even after the test has failed.
+execFileSync(process.execPath, ['package-consumer.mjs', target], {
+  cwd: consumer, stdio: 'inherit', timeout: 60000, killSignal: 'SIGKILL',
+});
