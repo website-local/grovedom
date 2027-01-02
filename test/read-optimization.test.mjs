@@ -88,6 +88,62 @@ for (const open of [load, loadFast]) {
   });
 }
 
+test('array extraction reads repeated fields in chunks and preserves empty and missing values', () => {
+  const trace = instrument(kernel, { queryDetails: true });
+  const { load: measured } = createFacade(trace.kernel, decodeInput);
+  const source = Array.from({ length: 513 }, (_, i) =>
+    '<a' + (i % 3 ? ' title="' + (i % 2 ? '' : '雪' + i) + '"' : '') + '>' +
+    (i % 5 ? '\ufeff🪴' + i + '<script>script</script>' : '') + '</a>').join('');
+  const fields = {
+    text: ['a'], inner: [{ selector: 'a', value: 'innerText' }],
+    titles: [{ selector: 'a', value: 'title' }], missing: [{ selector: 'a', value: 'lang' }],
+  };
+  const $ = measured(source);
+  try {
+    assert.deepEqual($.extract(fields), cheerio(source).extract(fields));
+    const calls = trace.snapshot();
+    assert.equal(calls['query:a'].calls, 1);
+    const reads = Object.entries(calls).filter(([name]) => name.startsWith('read:'));
+    assert.equal(reads.reduce((total, [, row]) => total + row.calls, 0), 12);
+  } finally { $.dispose(); }
+});
+
+test('large extraction arrays retain URL resolution, booleans and synthesized values', () => {
+  const source = '<a href="next">link</a><input type="checkbox" checked><input type="radio">'.repeat(9);
+  const options = { baseURI: 'https://example.test/guide/' };
+  const fields = {
+    urls: [{ selector: 'a', value: 'href' }],
+    names: [{ selector: 'a', value: 'name' }],
+    checked: [{ selector: 'input', value: 'checked' }],
+    values: [{ selector: 'input', value: 'value' }],
+  };
+  const expected = cheerio(source, options).extract(fields);
+  for (const open of [load, loadFast]) {
+    const $ = open(source, options);
+    try { assert.deepEqual($.extract(fields), expected); }
+    finally { $.dispose(); }
+  }
+});
+
+test('embedded NULs and values beyond the packed byte limit survive extraction and disposal', () => {
+  const large = '🪴'.repeat(16385);
+  const $ = load('<p></p>'.repeat(514));
+  let result;
+  try {
+    const nodes = $('p');
+    nodes.eq(2).text('a\0b').attr('title', '\0');
+    nodes.eq(256).text(large).attr('title', large);
+    nodes.eq(513).attr('title', '').text('end');
+    result = $.extract({ titles: [{ selector: 'p', value: 'title' }], text: ['p'] });
+  } finally { $.dispose(); }
+  assert.deepEqual(result.titles, ['\0', large, '']);
+  const text = new Array(514).fill('');
+  text[2] = 'a\0b';
+  text[256] = large;
+  text[513] = 'end';
+  assert.deepEqual(result.text, text);
+});
+
 test('a dense sibling union checks element types once and still reads each callback value', () => {
   const trace = instrument(kernel, { queryDetails: true });
   const { load: measured } = createFacade(trace.kernel, decodeInput);

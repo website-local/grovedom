@@ -94,7 +94,10 @@ int gd_template(lxb_dom_node_t *node) {
 int gd_templates(gd_document *doc, lxb_dom_node_t *root) {
     lxb_dom_node_t *node = root;
     while (node) {
-        gd_attributes_normalize(doc, node);
+        if (node->type == LXB_DOM_NODE_TYPE_ELEMENT) {
+            gd_note_tag(doc, node->local_name);
+            if (node->ns != LXB_NS_HTML) gd_attributes_normalize(doc, node);
+        }
         if (gd_template(node)) {
             doc->templates = 1;
             lxb_dom_node_t *content = &lxb_html_interface_template(node)->content->node;

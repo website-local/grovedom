@@ -45,6 +45,47 @@ function htmlCallback(target, state, value) {
 // Methods retain selection snapshots. Helpers are bound once per facade.
 export function createSelection(context) {
     const { kernel, entry, wrap, selection, inputIds, arrayInputIds, nodeIds, query, matches, flush, edit, NodeHandle, isSelection, attributes, attributeValue, enqueue, read, attributeCallback, textCallback, mapped, until, traverseUntil, classes, toggledClass, content, wrapping, data, removeData } = context;
+    function extractItem(state, id, value, key, result) {
+        if (typeof value === 'function') return value(wrap(state, id), key, result);
+        const one = selection(state, Uint32Array.of(id));
+        return typeof value === 'object' ? one.extract(value) : one.prop(value);
+    }
+    function extractStrings(state, ids, value) {
+        let operation;
+        if (value === 'textContent') operation = 17;
+        else if (value === 'innerText') operation = 18;
+        else {
+            // Only batch properties whose getter is a plain attribute read.
+            if (!value || invalidAttributeName.test(value) || value === 'value' ||
+                value === 'tagName' || value === 'style' || value === 'outerHTML' ||
+                rawProperties.has(value) || derivedProperties.has(value) ||
+                (!state.xml && boolAttributes.has(value.toLowerCase())) ||
+                (state.baseURI && (value === 'href' || value === 'src')) ||
+                Object.getOwnPropertyDescriptor(Selection.prototype, 'prop')?.value !== prop ||
+                Object.getOwnPropertyDescriptor(Selection.prototype, 'attr')?.value !== attr) return;
+            operation = 16;
+        }
+        const output = [];
+        for (let start = 0; start < ids.length; start += 256) {
+            const end = Math.min(start + 256, ids.length);
+            const batch = end - start === ids.length ? ids
+                : new Uint32Array(ids.buffer, ids.byteOffset + start * Uint32Array.BYTES_PER_ELEMENT, end - start);
+            const packed = read(state, batch, operation, value);
+            if (packed === undefined) {
+                // An embedded NUL or a large result affects only this chunk.
+                const scalar = operation === 16 ? 1 : operation === 17 ? 2 : 9;
+                for (let i = start; i < end; i++) {
+                    const item = read(state, ids[i], scalar, value);
+                    if (item !== undefined) output.push(item);
+                }
+            } else {
+                // A final separator distinguishes one empty value from no values.
+                const items = packed.split('\0');
+                for (let i = 0; i < items.length - 1; i++) output.push(items[i]);
+            }
+        }
+        return output;
+    }
     // The first tag determines the getter. Cheerio reads text and searches
     // for options across the selection, but attributes come from its first node.
     function controlValue(state, ids, tag) {
@@ -858,7 +899,8 @@ export function createSelection(context) {
             return result.replace(encodedSpace, '+');
         }
         extract(map) {
-            const { state } = entry(this), result = {};
+            const record = entry(this), { state } = record, result = {};
+            let lastSelector, lastRoots, lastIds, version;
             for (const key in map) {
                 const item = map[key];
                 const array = Array.isArray(item), descriptor = array ? item[0] : item;
@@ -866,32 +908,45 @@ export function createSelection(context) {
                 // Descriptor getters run once, before selection, even with no
                 // matches. Callbacks may change the descriptor for a later extract.
                 const selector = config.selector, value = config.value ?? 'textContent';
-                const selected = this.find(selector), output = [];
-                if (array) {
-                    const ids = selected._state.ids;
-                    for (let i = 0, length = ids.length; i < length; i++) {
-                        alive(state);
-                        const id = ids[i];
-                        const extracted = value === 'textContent' || value === 'innerText'
-                            ? read(state, id, value === 'innerText' ? 9 : 2)
-                            : typeof value === 'function' ? value(wrap(state, id), key, result)
-                            : typeof value === 'object' ? selection(state, Uint32Array.of(id)).extract(value)
-                            : selection(state, Uint32Array.of(id)).prop(value);
-                        if (Array.isArray(extracted)) {
-                            for (const item of extracted) output.push(item);
-                        } else if (extracted != null) output.push(extracted);
-                    }
-                    result[key] = output;
+                // Never inspect later descriptors early. A getter or callback can
+                // edit the tree, replace the roots, override find or dispose.
+                const search = this.find;
+                let ids;
+                if (search === find && selector && typeof selector === 'string') {
+                    if (selector !== lastSelector || record.ids !== lastRoots || state.mutationVersion !== version) {
+                        lastRoots = record.ids;
+                        lastIds = query(state, selector, lastRoots);
+                        lastSelector = selector;
+                        version = state.mutationVersion;
+                    } else alive(state);
+                    ids = lastIds;
+                } else ids = search.call(this, selector)._state.ids;
+                if (!array) {
+                    result[key] = ids.length ? extractItem(state, ids[0], value, key, result) : undefined;
                     continue;
                 }
-                selected.first().each(function (i, node) {
-                    const extracted = typeof value === 'function' ? value(node, key, result) : typeof value === 'object' ? state.api(node).extract(value) : state.api(node).prop(value);
-                    output.push(extracted);
-                });
-                result[key] = output[0];
+                if (ids.length >= 8 && typeof value === 'string') {
+                    const values = extractStrings(state, ids, value);
+                    if (values) {
+                        result[key] = values;
+                        continue;
+                    }
+                }
+                const output = [];
+                for (let i = 0, length = ids.length; i < length; i++) {
+                    alive(state);
+                    const extracted = value === 'textContent' || value === 'innerText'
+                        ? read(state, ids[i], value === 'innerText' ? 9 : 2)
+                        : extractItem(state, ids[i], value, key, result);
+                    if (Array.isArray(extracted)) {
+                        for (const item of extracted) output.push(item);
+                    } else if (extracted != null) output.push(extracted);
+                }
+                result[key] = output;
             }
             return result;
         }
     }
+    const { prop, attr, find } = Selection.prototype;
     return Selection;
 }

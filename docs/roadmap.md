@@ -27,6 +27,12 @@ the strong wrapper cache, and explicit document disposal.
 
 ## Optimization decisions
 
+The [January 2 extraction pass](benchmarks.md#extraction-and-html-tag-searches-2027-01-02)
+reduced repeated searches and batched plain string reads in `extract()`.
+The shared demos were inconclusive. Preserve descriptor order and recheck
+selector results after edits. Measure the consumer separately before
+extrapolating these gains to its callbacks.
+
 Start with a consumer profile and confirm the cost on a fixed workload before
 changing the shared runtime. Caller batching, early tag checks, streaming
 `:contains`, wide attribute indexes and bounded custom nth-of matching are

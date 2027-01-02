@@ -1,4 +1,4 @@
-import { alive, empty } from './common.js';
+import { alive, invalidateReads, empty } from './common.js';
 const classToken = /\S+/g;
 const whitespaceRun = /\s+/;
 const surrogate = /[\uD800-\uDFFF]/;
@@ -127,7 +127,7 @@ export function createCollectionHelpers(context) {
                     // failure at this call, but only if there is a node to visit.
                     if (ids.length) {
                         if (state.wordLength) flush(state);
-                        state.attributeSnapshot = null;
+                        invalidateReads(state);
                         kernel.edit(state.owner, action === 'add' ? 16 : 17, ids, empty, fixed ? fixed.join(' ') : value);
                     }
                     return source;

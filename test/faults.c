@@ -103,6 +103,27 @@ static uint32_t selected_id(gd_document *doc, const char *selector) {
     return *(const uint32_t *) result->data;
 }
 
+static void list_read_growth(uint32_t operation) {
+    gd_document *doc = gk_new();
+    assert(doc);
+    input(doc, "<a title='value'>value</a>");
+    assert(gk_parse(doc, 1, 0));
+    uint32_t id = selected_id(doc, "a"), ids[32];
+    for (size_t i = 0; i < 32; i++) ids[i] = id;
+    input(doc, "title");
+    /* A partial output allocation failure must surface as an error. Only
+     * oversized values and embedded NULs signal a scalar retry. */
+    gd_test_fail_after(1);
+    assert(!gk_read(doc, operation, ids, 32));
+    assert(!strcmp(gk_error_code(doc), "ERR_GROVEDOM_MEMORY"));
+    gd_test_fail_after(-1);
+    const gd_result *result = gk_read(doc, operation, ids, 32);
+    assert(result && result->kind == GD_STRING && result->length == 32 * 6);
+    for (size_t i = 0; i < 32; i++)
+        assert(!memcmp((const char *) result->data + i * 6, "value", 6));
+    gk_delete(doc);
+}
+
 static void class_edit_growth(uint32_t operation) {
     char source[768], long_token[513];
     memset(long_token, 'x', sizeof(long_token) - 1);
@@ -508,6 +529,9 @@ static void sweep_until_growth(int xml, int duplicates) {
 }
 
 int main(void) {
+    list_read_growth(READ_ATTR_LIST);
+    list_read_growth(READ_TEXT_LIST);
+    list_read_growth(READ_INNER_TEXT_LIST);
     for (int xml = 0; xml < 2; xml++) for (int duplicates = 0; duplicates < 2; duplicates++) sweep_until_growth(xml, duplicates);
     for (int xml = 0; xml < 2; xml++) {
         child_handle_growth(xml, READ_FIRST_CHILD);

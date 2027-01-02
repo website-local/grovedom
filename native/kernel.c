@@ -108,7 +108,8 @@ static int gd_parse(gd_document *doc, int scripting, int fragment, int allow_tem
         }
         lxb_dom_node_destroy(parsed);
     } else if (lxb_html_document_parse(doc->html, doc->input.data, doc->input.length) != LXB_STATUS_OK) goto failed;
-    if (!allow_templates && !gd_templates(doc, root)) goto failed;
+    if (allow_templates) memset(doc->seen_tags, 0xff, sizeof(doc->seen_tags));
+    else if (!gd_templates(doc, root)) goto failed;
     gd_free(doc->input.data);
     doc->input = (gd_buffer) {0};
     if (!gd_id(doc, root)) goto failed;

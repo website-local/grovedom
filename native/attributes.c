@@ -115,7 +115,6 @@ void gd_attribute_restore(gd_document *doc, lxb_dom_node_t *node, lxb_dom_attr_t
 }
 
 void gd_attributes_normalize(gd_document *doc, lxb_dom_node_t *node) {
-    if (node->type != LXB_DOM_NODE_TYPE_ELEMENT || node->ns == LXB_NS_HTML) return;
     lxb_dom_element_t *element = lxb_dom_interface_element(node);
     lxb_dom_attr_t *namespaced = element->first_attr;
     while (namespaced && !adjusted_namespace(namespaced)) namespaced = namespaced->next;

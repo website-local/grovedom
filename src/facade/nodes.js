@@ -1,4 +1,4 @@
-import { alive, empty } from './common.js';
+import { alive, invalidateReads, empty } from './common.js';
 export function createNodes(kernel, operations, isSelection, selection) {
     const { flush, read, edit, enqueue, attributes, attributeValue } = operations;
     const observeAttribute = Object.hasOwn(kernel, 'observeAttribute') ? kernel.observeAttribute : null;
@@ -104,7 +104,7 @@ export function createNodes(kernel, operations, isSelection, selection) {
             // and string conversion left no earlier commands to apply.
             if (observeAttribute && i + 1 < length && !state.direct && !state.wordLength &&
                 name.length + (text?.length ?? 0) <= 128) {
-                state.attributeSnapshot = null;
+                invalidateReads(state);
                 previousId = id;
                 previousValue = text;
             } else {

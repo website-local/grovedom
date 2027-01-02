@@ -8,6 +8,70 @@ compatible parser configuration, with acceptable sustained memory. Include
 bindings, callbacks, serialization and disposal. Whole-downloader elapsed time
 and browser timings answer different questions.
 
+### Extraction and HTML tag searches, 2027-01-02
+
+Against `324f7fb`, parsing, extracting and disposing took **27.5% less time**
+across 36 equally weighted configurations. The geometric mean of paired
+medians fell 23.8% on pooled Wasm and 31.0% on native. These authored
+workloads measure `extract()`. The complete consumer workload remains open.
+
+| Workload | Wasm `load` | Wasm `loadFast` | Native `load` | Native `loadFast` |
+| --- | ---: | ---: | ---: | ---: |
+| Link text | −4.8% | −1.7% | −5.1% | −6.4% |
+| Link hrefs | −27.3% | −17.1% | −31.3% | −26.6% |
+| Four fields per link | −54.5% | −44.7% | −59.8% | −46.5% |
+| First link, four fields | +6.2% | −10.2% | −11.2% | −13.6% |
+| Article fields | −34.5% | −16.0% | −42.4% | −42.4% |
+| Resource URLs | −36.8% | −29.7% | −40.5% | −38.2% |
+| Page metadata | −16.0% | −17.6% | −22.0% | −18.2% |
+| Sitemap fields | −23.2% | −25.6% | −24.2% | −44.3% |
+| Nested articles | −28.0% | −20.6% | −35.0% | −21.1% |
+
+The link page has 1,645 anchors with nested text, a class, an href and
+an optional title. Extracting all four fields for `a[href]` went from
+four searches and 6,580 kernel reads to one search and 28 reads. Plain
+attribute and text arrays use up to 256 matches and 64 KiB per read.
+GroveDOM still resolves URLs, handles special properties and runs callbacks
+one match at a time.
+A write or a change to the search roots prevents reuse of a stale match.
+
+The [600-article page](../demo/workload.js) supplied the first-link case,
+six article fields, 17 resource selectors, 12 metadata selectors and
+nested heading, link and image fields per article. Many resource and
+metadata tags are absent. GroveDOM records built-in HTML tag names during
+the existing parse walk so it can skip impossible searches. The XML case
+extracts locations, modification dates and priorities from the
+[600-entry sitemap](../demo/xml-workload.js).
+
+Keep distinct selectors on their usual query paths. In 18 mirrored blocks
+per input, filtering a previous `a` result for `a[href]` took 1.67× the
+time of the specialized Wasm search on articles and 2.93× on the link page.
+Native ratios were 0.81× and 1.21×. These ratios cover the second query only.
+
+Three fresh processes per backend and loader compared the candidate to
+two independent baseline copies. Each used ten warmups per case and six
+mirrored blocks rotating the three graphs. The table reports the median
+percentage change in elapsed time per block against the first baseline.
+All 11,016 outputs matched Cheerio 1.2.0. The second baseline also gave
+27.5% less time overall. The probe kept 582 of 648 blocks, giving 27.1%
+less time. An earlier combined run timed out. The comparison excludes that run
+and measures each loader in separate processes.
+
+[Nominal 95% intervals](#reading-noisy-pairs) favored the candidate in
+29 of 36 cases. All four link-text intervals included a tie. The first
+link took 6.2% longer with Wasm `load` (−16.9% to +12.8%), while the
+second baseline took 7.3% longer. Two identical-build intervals also
+excluded a tie, so small differences remain uncertain.
+
+The **shared demos were inconclusive**. An earlier prototype took 1.9%
+longer overall. The final comparison used the [shared harness](../demo/comparison.js)
+with a second candidate copy and three processes per backend. All 11,464
+outputs matched. Time fell 2.7% across 16 configurations and 1.8% on the
+269 of 299 blocks retained by the probe. Every interval included a tie.
+Native `load` on SVG took 9.2% longer (−2.6% to +26.1%). In 123 longer
+paired blocks on that case alone, time fell 0.5% (−3.8% to +1.4%).
+Identical candidate copies differed by 4.0% in that follow-up.
+
 ### Form serialization and class toggles, 2026-12-30
 
 Relative to `c02b782`, form serialization took **32.02% less time** across

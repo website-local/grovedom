@@ -1,6 +1,6 @@
 import { createEncoder } from '../encoding.js';
 import { expandSelector } from '../selectors.js';
-import { alive, unsupported, empty, boolAttributes } from './common.js';
+import { alive, invalidateReads, unsupported, empty, boolAttributes } from './common.js';
 const positional = /:(first|last|even|odd)$|:(eq|nth|lt|gt)\((-?\d+)\)$/;
 const relativeList = /(?:^|,)\s*(?:[>+~]|:scope\b|\/\*)/;
 const simpleTag = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
@@ -65,7 +65,7 @@ export function createOperations(kernel) {
         const count = ids.length;
         if (!count)
             return;
-        state.attributeSnapshot = null;
+        invalidateReads(state);
         if (op >= 3) state.treeVersion++;
         // Bound retained batching storage. One large command can exceed this threshold.
         const neededBytes = 3 * (a.length + b.length);
@@ -326,7 +326,7 @@ export function createOperations(kernel) {
         return rest ? query(state, rest, candidates) : candidates;
     }
     function edit(state, operation, ids = empty, other = empty, text = '') {
-        state.attributeSnapshot = null;
+        invalidateReads(state);
         if ((operation & ~256) !== 13 && (operation & ~256) !== 12) state.treeVersion++;
         flush(state);
         return kernel.edit(state.owner, operation, ids, other, text);

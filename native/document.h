@@ -48,6 +48,7 @@ struct gd_document {
 #endif
     gd_attribute_history *attribute_history;
     bool closed, templates, xml, selector_summary_valid, selector_custom;
+    uint32_t seen_tags[(LXB_TAG__LAST_ENTRY + 31) / 32];
 };
 
 #endif

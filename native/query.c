@@ -123,15 +123,14 @@ static lxb_status_t gd_find_compatibility(gd_document *doc, lxb_dom_node_t *root
     return LXB_STATUS_OK;
 }
 
-/* For tag[attr], both tests apply to the same element. Inspect the parsed
+/* For tag and attribute pairs, both tests apply to the same element. Inspect the parsed
  * selectors so escapes, comments, and invalid CSS keep the parser's rules. */
 static int gd_tag_with_attribute(const gd_document *doc, const lxb_css_selector_list_t *plan) {
     if (doc->xml || doc->templates || doc->selector_custom || doc->selector_guard) return 0;
     const lxb_css_selector_t *tag = plan->first, *attr = plan->last;
     return !plan->next && tag->next == attr &&
         tag->type == LXB_CSS_SELECTOR_TYPE_ELEMENT && attr->type == LXB_CSS_SELECTOR_TYPE_ATTRIBUTE &&
-        attr->combinator == LXB_CSS_SELECTOR_COMBINATOR_CLOSE && !tag->ns.length && !attr->ns.length &&
-        !attr->u.attribute.value.data;
+        attr->combinator == LXB_CSS_SELECTOR_COMBINATOR_CLOSE && !tag->ns.length && !attr->ns.length;
 }
 
 static inline lxb_status_t gd_find_tag(gd_document *doc, lxb_dom_node_t *root, lxb_tag_id_t tag,
@@ -368,7 +367,7 @@ const gd_result *gk_query(gd_document *doc, const uint32_t *ids, size_t count, i
         if (doc->xml) {
             if (!gd_xml_tag_id(doc, doc->input.data, doc->input.length, &simple_tag)) return gd_failed();
         } else simple_tag = lxb_tag_id_by_name(doc->html->dom_document.tags, doc->input.data, doc->input.length);
-        possible = simple_tag != 0;
+        possible = simple_tag != 0 && (doc->xml || gd_tag_possible(doc, simple_tag));
     } else {
         plan = gd_plan_get(doc);
         if (!plan) return gd_failed();
@@ -382,9 +381,12 @@ const gd_result *gk_query(gd_document *doc, const uint32_t *ids, size_t count, i
              * once per find. A later edit can make a missing name valid. */
             attribute_tag = lxb_tag_id_by_name(doc->html->dom_document.tags,
                 plan->first->name.data, plan->first->name.length);
-            if (attribute_tag) attribute = lxb_dom_attr_data_by_local_name(doc->html->dom_document.attrs,
-                plan->last->name.data, plan->last->name.length);
-            possible = attribute != NULL;
+            possible = attribute_tag && gd_tag_possible(doc, attribute_tag);
+            if (possible && !plan->last->u.attribute.value.data) {
+                attribute = lxb_dom_attr_data_by_local_name(doc->html->dom_document.attrs,
+                    plan->last->name.data, plan->last->name.length);
+                possible = attribute != NULL;
+            }
         } else simple_tag = gd_selector_simple_tag(doc);
     }
     gd_results_reset(doc);

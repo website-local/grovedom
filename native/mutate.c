@@ -356,6 +356,7 @@ const gd_result *gk_edit(gd_document *doc, uint32_t operation, const uint32_t *i
                 if (!element) goto failed;
                 lxb_dom_node_t *replacement = lxb_dom_interface_node(element);
                 replacement->ns = node->ns; replacement->prefix = node->prefix;
+                gd_note_tag(doc, replacement->local_name);
                 if (gd_template(replacement)) doc->templates = 1;
                 lxb_dom_element_t *old = lxb_dom_interface_element(node);
                 while (old->first_attr) {

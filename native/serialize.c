@@ -14,11 +14,12 @@ lxb_status_t gd_write(const lxb_char_t *data, size_t length, void *context) {
     return LXB_STATUS_OK;
 }
 
-static lxb_status_t gd_text(gd_document *doc, lxb_dom_node_t *root, int inner_text) {
+static lxb_status_t gd_text(gd_document *doc, lxb_dom_node_t *root, int inner_text, size_t limit) {
     lxb_dom_node_t *node = root;
     while (node) {
         if (node->type == LXB_DOM_NODE_TYPE_TEXT || node->type == LXB_DOM_NODE_TYPE_CDATA_SECTION) {
             lexbor_str_t *data = &lxb_dom_interface_character_data(node)->data;
+            if (data->length > limit - doc->output.length) return LXB_STATUS_STOP;
             lxb_status_t status = gd_write(data->data, data->length, &doc->output);
             if (status != LXB_STATUS_OK) return status;
         }
@@ -28,6 +29,34 @@ static lxb_status_t gd_text(gd_document *doc, lxb_dom_node_t *root, int inner_te
         while (node != root && !node->next) node = node->parent;
         if (node == root) break;
         node = node->next;
+    }
+    return LXB_STATUS_OK;
+}
+
+/* Each present value ends in a NUL, including empty strings. Missing
+ * attributes contribute nothing. Retry a chunk as scalar reads if the
+ * delimiter occurs in the data or the packed output would exceed 64 KiB. */
+__attribute__((noinline)) static lxb_status_t gd_read_list(gd_document *doc, uint32_t operation, const uint32_t *ids, size_t count) {
+    const size_t limit = 65536;
+    for (size_t i = 0; i < count; i++) {
+        lxb_dom_node_t *node = doc->nodes[ids[i]].node;
+        size_t start = doc->output.length;
+        lxb_status_t status;
+        if (start == limit) return LXB_STATUS_STOP;
+        if (operation == READ_ATTR_LIST) {
+            lxb_dom_attr_t *attr = gd_attribute(doc, node, doc->input.data, doc->input.length);
+            if (!attr || (attr->value && !attr->value->data)) continue;
+            size_t length = attr->value ? attr->value->length : 0;
+            if (length >= limit - start) return LXB_STATUS_STOP;
+            status = gd_write(length ? attr->value->data : NULL, length, &doc->output);
+        } else {
+            status = gd_text(doc, node, operation == READ_INNER_TEXT_LIST, limit - 1);
+        }
+        if (status != LXB_STATUS_OK) return status;
+        size_t bytes = doc->output.length - start;
+        if (bytes && memchr(doc->output.data + start, 0, bytes)) return LXB_STATUS_STOP;
+        status = gd_write((const lxb_char_t *) "", 1, &doc->output);
+        if (status != LXB_STATUS_OK) return status;
     }
     return LXB_STATUS_OK;
 }
@@ -209,7 +238,9 @@ static lxb_status_t gd_serialize(gd_document *doc, lxb_dom_node_t *node, int inn
 }
 
 const gd_result *gk_read(gd_document *doc, uint32_t operation, const uint32_t *ids, size_t count) {
-    GD_PROFILE_SCOPE(operation == READ_ATTR ? GP_READ_ATTR : operation == READ_TEXT || operation == READ_INNER_TEXT ? GP_READ_TEXT : operation == READ_HTML || operation == READ_OUTER || operation == READ_ALL_OUTER ? GP_READ_HTML : GP_READ_OTHER);
+    GD_PROFILE_SCOPE(operation == READ_ATTR || operation == READ_ATTR_LIST ? GP_READ_ATTR :
+        operation == READ_TEXT || operation == READ_INNER_TEXT || operation == READ_TEXT_LIST || operation == READ_INNER_TEXT_LIST ? GP_READ_TEXT :
+        operation == READ_HTML || operation == READ_OUTER || operation == READ_ALL_OUTER ? GP_READ_HTML : GP_READ_OTHER);
     if (!gd_begin(doc)) return NULL;
     if (!gd_valid_ids(doc, ids, count)) return gd_failed();
     lxb_dom_node_t *node = count ? doc->nodes[ids[0]].node : NULL;
@@ -255,7 +286,10 @@ const gd_result *gk_read(gd_document *doc, uint32_t operation, const uint32_t *i
             data = str->data; length = str->length;
         }
     } else if (operation == READ_TEXT || operation == READ_INNER_TEXT) {
-        for (size_t i = 0; i < count && status == LXB_STATUS_OK; i++) status = gd_text(doc, doc->nodes[ids[i]].node, operation == READ_INNER_TEXT);
+        for (size_t i = 0; i < count && status == LXB_STATUS_OK; i++) status = gd_text(doc, doc->nodes[ids[i]].node, operation == READ_INNER_TEXT, SIZE_MAX);
+    } else if (operation == READ_ATTR_LIST || operation == READ_TEXT_LIST || operation == READ_INNER_TEXT_LIST) {
+        status = gd_read_list(doc, operation, ids, count);
+        if (status == LXB_STATUS_STOP) return gd_result_set(doc, GD_UNDEFINED, NULL, 0, 0);
     } else if ((operation & 255) == READ_XML_OPTIONS && !(operation & ~(255u | ((XML_PAIRED | XML_RAW) << 8)))) {
         for (size_t i = 0; i < count && status == LXB_STATUS_OK; i++) status = gd_xml_serialize(doc, doc->nodes[ids[i]].node, operation >> 8);
     } else if (operation == READ_XML) {
@@ -281,7 +315,7 @@ const gd_result *gk_observe(gd_document *doc, const uint32_t *words, size_t leng
     if (!gk_execute(doc, words, length, payload, bytes)) return NULL;
     /* Fragment mutations can replace input storage. Install the read operand
      * afterwards; the caller's transfer storage remains separate and live. */
-    if (operation == READ_ATTR) {
+    if (operation == READ_ATTR || operation == READ_ATTR_LIST) {
         void *input = gk_input(doc, name_length);
         if (!input) return NULL;
         if (name_length) memcpy(input, name, name_length);

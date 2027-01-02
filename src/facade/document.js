@@ -111,7 +111,7 @@ export function createFacade(kernel, decodeInput) {
             direct: execution === 'direct', wrappers: new Map(), data: new Map(), baseURI,
             words: null, payload: null, wordLength: 0, byteLength: 0,
             usedWords: null, usedPayload: null, callbackIds: null,
-            containsIds: null, attributeSnapshot: null, treeVersion: 0,
+            containsIds: null, attributeSnapshot: null, treeVersion: 0, mutationVersion: 0,
             selectorAliases: null, api: $,
         };
         // Resource fields are mutable from construction, including the null value

@@ -50,6 +50,26 @@ test('tag and attribute presence queries resolve new names and recheck live elem
   assert.deepEqual(trace(load), trace(cheerio));
 });
 
+test('previously absent HTML tags appear after renames, fragment creation and insertion', () => {
+  const $ = load('<main><i title="old"></i></main>');
+  try {
+    assert.equal($('aside').length, 0);
+    assert.equal($('aside[title="old"]').length, 0);
+    $('i').prop('tagName', 'aside');
+    assert.equal($('aside').length, 1);
+    assert.equal($('aside[title="old"]').length, 1);
+    assert.equal($('aside[title="new"]').length, 0);
+    assert.equal($('video[src]').length, 0);
+    const fragment = $('<section><video src="v"></video></section>');
+    assert.equal(fragment.find('video[src]').length, 1);
+    assert.equal($('video').length, 0);
+    $('main').append(fragment.clone());
+    assert.equal($('video[src]').attr('src'), 'v');
+    $('aside').html('<audio src="a"></audio>');
+    assert.equal($('audio[src="a"]').length, 1);
+  } finally { $.dispose(); }
+});
+
 test('tag lists keep exact names and reactivate non-tag branches', () => {
   const trace = open => {
     const $ = open('<main><div id="a"></div><template><b id="b"></b></template>' +

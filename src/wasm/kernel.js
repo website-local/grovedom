@@ -204,7 +204,7 @@ export function createWasmKernel(module, { heap = 'pool', poolSize = 8, poolMaxB
             const state = owner(handle);
             if (!Number.isInteger(operation))
                 fail('ERR_GROVEDOM_ARGUMENT', 'Expected read operation');
-            if (operation === 1)
+            if (operation === 1 || operation === 16)
                 input(state, name);
             let pointer, count;
             if (typeof nodes === 'number') {
@@ -232,7 +232,7 @@ export function createWasmKernel(module, { heap = 'pool', poolSize = 8, poolMaxB
             if (scalar ? !Number.isInteger(nodes) || nodes < 0 || nodes > 0xffffffff
                 : !(nodes instanceof Uint32Array) || !(nodes.buffer instanceof ArrayBuffer))
                 fail('ERR_GROVEDOM_ARGUMENT', 'Expected node IDs');
-            if (operation !== 1)
+            if (operation !== 1 && operation !== 16)
                 name = '';
             if (typeof name !== 'string')
                 fail('ERR_GROVEDOM_ARGUMENT', 'Expected a UTF-8 encodable string');

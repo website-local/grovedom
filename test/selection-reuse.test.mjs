@@ -325,6 +325,38 @@ for (const [mode, loader] of [['compatible', load], ['fast', loadFast]]) {
       finally { $.dispose(); }
     });
 
+    test(`repeated extraction sees changed attributes, edits and replacement roots (${label})`, () => {
+      const $ = loader('<main><section><a href="a">A</a><a>B</a></section><section><a href="c">C</a></section></main>', { execution });
+      try {
+        const roots = $('section'), selector = 'a[href]';
+        const result = roots.extract({
+          initial: [selector],
+          get added() {
+            $('a').eq(1).attr('href', 'b');
+            return [selector];
+          },
+          visits: [{ selector, value(node) {
+            const text = $(node).text();
+            if (text === 'A') $(node).remove();
+            return text;
+          } }],
+          after: [selector],
+          last: [{ get selector() { roots.splice(0, 1); return selector; }, value: 'href' }],
+          first: selector,
+          beforeClass: ['a.marked'],
+          get afterClass() { roots.find('a').addClass('marked'); return ['a.marked']; },
+        });
+        assert.deepEqual(result, {
+          initial: ['A', 'C'], added: ['A', 'B', 'C'], visits: ['A', 'B', 'C'],
+          after: ['B', 'C'], last: ['c'], first: 'C', beforeClass: [], afterClass: ['C'],
+        });
+        assert.throws(() => roots.extract({
+          first: selector,
+          get second() { $.dispose(); return selector; },
+        }), { code: 'ERR_GROVEDOM_DISPOSED' });
+      } finally { $.dispose(); }
+    });
+
     test(`extraction rechecks disposal between callbacks and preserves a final callback result (${label})`, () => {
       for (const count of [1, 2]) {
         const $ = loader('<p>one</p>'.repeat(count), { execution });

@@ -20,6 +20,36 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
+### Extraction and HTML tag searches, 2027-01-02
+
+[Read tests](../test/read-optimization.test.mjs) cover repeated fields,
+empty and absent attributes, URL resolution, boolean properties, synthesized
+values, Unicode, embedded NULs and values larger than the packed output limit. [Selection tests](../test/selection-reuse.test.mjs)
+check changes from getters and callbacks, root replacement and disposal.
+[Selector tests](../test/selector-guards.test.mjs) cover tag names introduced
+by renames and inserted or detached fragments. Rebuild both backends with
+the matching facade before testing the new private read operations.
+
+| Configuration | Passed | Skipped |
+| --- | ---: | ---: |
+| Pooled Wasm | 2,934 | 51 |
+| Global Wasm | 2,933 | 52 |
+| Per-document Wasm | 2,933 | 52 |
+| Native | 2,925 | 60 |
+
+The local run covered 87 of 93 files, with zero failures or cancellations.
+The table excludes child-process fixtures for lifecycle, insertion,
+selector nesting and Wasm memory. Those passed separately. Each configuration
+also passed 400 seeded inputs (seed 30122617) with buffered and direct
+execution and no live documents or backing bytes at exit.
+
+Both portable browser VM modes passed 810 cases with 35 skips each.
+The browser decoder passed 139 focused tests. The [native fault harness](../test/faults.c)
+passed without sanitizers, including recovery after partial output growth
+failed in all three list reads. See the [performance comparison](benchmarks.md#extraction-and-html-tag-searches-2027-01-02).
+Six CI and command-line files, real browsers and downstream qualification
+remain open.
+
 ### Forms, class toggles and Wasm diagnostics, 2026-12-30
 
 [Form tests](../test/consumer-semantics.test.mjs) compare HTML and XML
