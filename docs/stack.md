@@ -10,8 +10,8 @@ compatibility-matcher limit cases. Every stack pointer was restored. The trials
 include accepted 512-level selectors and safe rejection/recovery for malformed
 selectors with 128,000 nested functions; saved-page inputs were not included.
 These are observed workloads, not a worst-case bound or an engine-stack measure.
-A subsequent attribute/callback check reproduced the maxima. These are historical
-measurements; the current 0.1.5 build has not been remeasured here.
+A subsequent attribute/callback check reproduced the maxima. There is no
+corresponding measurement for the 0.1.5 release.
 
 Earlier source/disassembly and refactor checks observed 6,256 pointer bytes and
 6,200 written bytes, including 96 sentinel runs across 122 compiled write sites.

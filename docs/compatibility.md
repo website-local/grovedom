@@ -166,8 +166,8 @@ inconsistent cloned-root links or neighboring-node deletion in self-replacement.
 
 ## Qualification
 
-Experimental **0.1.4** has scoped [namespace, decoder and package qualification](testing.md#published-014)
-and reported development and release CI passes for the corrected release.
+The [0.1.5 qualification record](testing.md#published-015) covers native,
+all three Wasm heap modes and the limits of the reported CI results.
 CI tests pooled Wasm on Linux (Node 22.0.0, 22 and 24) and Windows (Node 24).
 On both platforms, CI also installs and tests the package from its tarball.
 The native package targets Linux x64 with glibc, as described in the

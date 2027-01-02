@@ -20,6 +20,19 @@ links, acyclic structure and stable handle identity; exclusions do not count as 
 
 ## Current qualification
 
+### Published 0.1.5
+
+The maintainer reported the experimental 0.1.5 release on 2027-01-02.
+The [local checks](#extraction-and-html-tag-searches-2027-01-02) cover the
+runtime at `5630e36`. The next two commits through `7b4a92c` updated only
+Node type declarations and GitHub Actions.
+
+The [reported CI comparisons](benchmarks.md#015-reported-ci) cover pooled
+Wasm on four shared workloads. The tables do not identify the release
+artifacts or report the other jobs. The portable checks below exercise
+browser modules under Node. Actual browsers and [MDN qualification with
+the published package](integration.md#grovedom-015) remain open.
+
 ### Extraction and HTML tag searches, 2027-01-02
 
 [Read tests](../test/read-optimization.test.mjs) cover repeated fields,
@@ -47,8 +60,7 @@ Both portable browser VM modes passed 810 cases with 35 skips each.
 The browser decoder passed 139 focused tests. The [native fault harness](../test/faults.c)
 passed without sanitizers, including recovery after partial output growth
 failed in all three list reads. See the [performance comparison](benchmarks.md#extraction-and-html-tag-searches-2027-01-02).
-Six CI and command-line files, real browsers and downstream qualification
-remain open.
+The local run excluded six CI and command-line files.
 
 ### Forms, class toggles and Wasm diagnostics, 2026-12-30
 
@@ -89,8 +101,8 @@ The rebuilt native binary matched the reviewed one exactly. The Wasm
 build differed only in compiler-generated function name suffixes. Staged
 Node, browser-module, native and worker contracts passed. All 64 packaged
 demo outputs matched both Cheerio configurations. The standard and fallback
-browser VMs each passed 810 cases with 35 skips. Hosted builds, installation
-from npm archives, real browsers and downstream checks remain open.
+browser VMs each passed 810 cases with 35 skips. This local run excluded
+hosted builds, npm archive installs, real browsers and downstream checks.
 See the [paired measurements](benchmarks.md#form-serialization-and-class-toggles-2026-12-30).
 
 ### Local 0.1.5 package rehearsal
@@ -108,9 +120,9 @@ execution modes, 64 demo outputs from the packages, Pages and its
 control matched both Cheerio configurations. The two browser VM modes
 each passed 810 cases with 35 skips.
 
-The [hosted workflow](releasing.md#verification) still needs to build,
-type-check, pack and install the candidate and compare Wasm with the
-published release. Real browser and downstream checks remain open.
+The [hosted workflow](releasing.md#verification) covers builds, type checks,
+packing and installation. The local rehearsal used its own archives and
+did not cover real browsers or downstream applications.
 
 ### HTML attribute presence queries, 2026-12-26
 
@@ -393,7 +405,9 @@ The ordinary suites used the 64 MiB V8 old-space limit; worker checks used
 evidence. These checks do not add published-package consumer or actual-browser
 qualification to the November results below.
 
-### Unreleased 0.1.5 (`ba9e3b6`, November 27)
+### 0.1.5 development build (`ba9e3b6`, November 27)
+
+<a id="unreleased-015-ba9e3b6-november-27"></a>
 
 Three new cases failed on the November 26 Wasm build and passed after the
 facade fixes. Both loaders now resolve a class callback's return value before
@@ -427,7 +441,7 @@ The full local suites at `5026b83` covered 2,946 cases per backend, **before**
 the Node/Wasm decoder correction. The correction passed 146 focused checks across
 backends, heaps and portable transport, plus package and VM contracts. Development
 and release CI were reported passing for `aaf989b` before npm publication on
-November 15. Those passes do not cover unreleased 0.1.5. See the
+November 15. See the
 [decoder and release record](history/selection-and-namespace-reuse.md#decoder-correction).
 
 ## Browser entry

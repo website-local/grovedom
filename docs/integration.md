@@ -59,6 +59,11 @@ These runs used **development source** and retained engine `1cb1299`. All
 [49 comparison runs](history/regression-review.md#complete-consumer-replay-with-the-final-kernel)
 matched their output and cleanup oracles. Order effects and control variation
 limit elapsed-time conclusions. The November 27 facade fixes were not replayed
-in the consumer. None of these checks qualifies published 0.1.4 against engine
-`4151d03` or a live crawl. See [performance evidence](benchmarks.md#current-result)
-for the distinction between DOM and whole-downloader timing.
+in the consumer.
+
+## GroveDOM 0.1.5
+
+The [0.1.5 checks](testing.md#published-015) did not cover engine `4151d03`
+or a live crawl. Replay the original responses with the published package
+and the engine revision MDN will use. Measure [DOM work](benchmarks.md#current-result)
+and whole-downloader time separately.

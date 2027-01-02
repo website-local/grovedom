@@ -1,16 +1,17 @@
 # Readiness and next work
 
-**0.1.4 is published and experimental; `main` targets unreleased 0.1.5.**
-The [changelog](../CHANGELOG.md) records what differs. Pooled Wasm on Node is
-the primary target. Keep Cheerio as the downstream default, `loadFast()` opt-in,
-the strong wrapper cache, and explicit document disposal.
+[0.1.5](../CHANGELOG.md#015) is the current **experimental** release.
+`main` targets [unreleased 0.1.6](../CHANGELOG.md#016-unreleased).
+Pooled Wasm on Node is the primary target. Keep Cheerio as the downstream
+default, `loadFast()` opt-in, the strong wrapper cache and explicit disposal.
 
 ## Priorities
 
 1. **Qualify the published package in the intended consumer.** The retained
    [MDN replay](integration.md#bounded-mdn-013-evidence) used published GroveDOM
    0.1.3. The November 26 comparisons used development source and an older
-   engine pin. Neither qualifies 0.1.4 against the engine MDN will adopt.
+   engine pin. Neither qualifies [0.1.5](integration.md#grovedom-015) against
+   the engine MDN will adopt.
    Implement in GroveDOM, then website-scrap-engine, then MDN alongside its
    engine upgrade. Compare exact output files, ordered discoveries, failure
    effects and cleanup against Cheerio on the same original responses.

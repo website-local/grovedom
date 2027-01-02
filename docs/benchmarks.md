@@ -8,6 +8,33 @@ compatible parser configuration, with acceptable sustained memory. Include
 bindings, callbacks, serialization and disposal. Whole-downloader elapsed time
 and browser timings answer different questions.
 
+### 0.1.5 reported CI
+
+In the [last reported run before publication](history/release-benchmarks.md#later-015-run),
+both 0.1.5 loaders were faster on the article and SVG demos. The sitemap
+results were inconclusive. The [benchmark](../scripts/ci/benchmark.mjs)
+compared both modes with **0.1.4 `load()`** on pooled Wasm. The last
+column compares the two 0.1.5 loaders directly.
+
+| Case | 0.1.4 `load` / 0.1.5 `load` | 0.1.4 `load` / 0.1.5 `loadFast` | 0.1.5 `load` / `loadFast` |
+| --- | ---: | ---: | ---: |
+| Articles 120 | 1.078× | 1.142× | 1.110× |
+| Articles 600 | 1.070× | 1.161× | 1.080× |
+| Sitemap 600 | 1.054× | 0.990× | 1.030× |
+| SVG 300 | 1.234× | 1.139× | 1.034× |
+
+Ratios above one favor the loader on the right. The [nominal 95% bounds](#reading-noisy-pairs)
+favored 0.1.5 in six of the eight version comparisons. Both sitemap
+intervals included one. The only median favoring 0.1.4 was the fast
+sitemap at 0.990× (0.978–1.016×). Even identical fast builds differed
+on the sitemap (1.028×) and SVG (0.957×), with both intervals excluding one.
+
+The 16 ratios against Cheerio 1.2.0 ranged from 3.156× to 7.773× across
+its two parsers. These workloads do not call `extract()`. The [earlier
+run at `ed97966`](history/release-benchmarks.md#ed97966) and this run
+used separate CI jobs. Neither measures the effect of the extraction
+change in isolation or qualifies the complete consumer workload.
+
 ### Extraction and HTML tag searches, 2027-01-02
 
 Against `324f7fb`, parsing, extracting and disposing took **27.5% less time**
@@ -111,8 +138,7 @@ and one candidate through all six module loading orders. Each process ran
 `100 × (1 / median(baseline time / candidate time) − 1)`, with geometric
 means across configurations. All 172,512 final outputs matched Cheerio
 1.2.0. The independent probe kept 2,867 of 2,880 blocks.
-The hosted workflow still needs to compare the candidate with
-published 0.1.4.
+The [hosted comparison with 0.1.4](#015-reported-ci) used a later build.
 
 ### Local 0.1.5 candidate
 
@@ -142,7 +168,7 @@ module graphs through all six orders. Each process ran 12 mirrored blocks
 per demo after 36 warmups. Two native `loadFast` attempts timed out before
 recording any timings and completed on retry. All 110,592 outputs matched
 Cheerio 1.2.0. The [local checks](testing.md#html-attribute-presence-queries-2026-12-26)
-cover both packages. Verify the candidate against 0.1.4 on release hosts.
+cover both packages.
 
 On 2,048 search roots, `a7fa4d9` repeated tag and attribute lookups at
 each root. Resolving both names once per search fixed five slow cases.

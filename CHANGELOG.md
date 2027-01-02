@@ -1,7 +1,20 @@
 # Changelog
 
-## 0.1.5 (unreleased)
+## 0.1.6 (unreleased)
 
+- Start the next development cycle. The manual Release workflow defaults
+  to 0.1.6 and the browser demo defaults to the released `v0.1.5` tag.
+
+## 0.1.5
+
+<a id="015-unreleased"></a>
+
+Released 2027-01-02. Experimental.
+
+- Batch plain text and attribute reads in `extract()`. Reuse the previous
+  selector result while the document and search roots are unchanged.
+  Skip searches for built-in HTML tags that have never appeared in the
+  document. Callbacks and special properties still run in order.
 - Avoid revisiting shared paths in unfiltered `parents()`, `nextAll()`,
   `prevAll()` and `siblings()`. Order dense unions such as `odds.add(evens)`
   with a bounded sibling or tree walk. Fall back to the general sort when
@@ -35,11 +48,12 @@
 - Reuse node and selection targets within a `has()` or `closest()` call.
   Resolve bounded `index(array)` targets without a temporary ID buffer while
   validating every node and preserving array getter and disposal behavior.
+- Stop development diagnostics from retaining per-document Wasm heaps
+  after disposal during long synchronous runs.
 
-This release remains experimental. The public API and explicit document
-disposal contract are unchanged. See the
-[correctness checks](docs/testing.md#current-qualification) and
-[performance results and limits](docs/benchmarks.md#current-result).
+The public API and explicit document disposal contract are unchanged.
+See the [release qualification](docs/testing.md#published-015) and
+[reported CI comparisons](docs/benchmarks.md#015-reported-ci).
 
 ## 0.1.4
 

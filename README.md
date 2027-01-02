@@ -4,8 +4,8 @@ GroveDOM parses, queries, edits and serializes HTML and XML with a Cheerio-shape
 JavaScript API. The main package uses a C/Lexbor kernel compiled to WebAssembly.
 It has no runtime dependencies or native installation step.
 
-**Experimental:** npm has [0.1.4](CHANGELOG.md#014); this checkout targets
-[unreleased 0.1.5](CHANGELOG.md#015-unreleased). Check the
+[GroveDOM 0.1.5](CHANGELOG.md#015) is the current **experimental** release.
+This checkout targets [unreleased 0.1.6](CHANGELOG.md#016-unreleased). Check the
 [compatibility guide](docs/compatibility.md) before replacing Cheerio.
 
 ## Getting started
@@ -103,7 +103,8 @@ use `await init()` to resolve the binary from the package root.
 Fast selections can help link-heavy code; the [measured results](docs/benchmarks.md#current-result)
 also show near ties and slower cases. Measure your complete workload against
 the fastest compatible Cheerio configuration, including load, callbacks, serialization
-and disposal. Published 0.1.4 has not been qualified for the current MDN consumer.
+and disposal. [Qualification in the MDN consumer](docs/integration.md#grovedom-015)
+remains open for 0.1.5.
 
 When checking one link against a saved selection from the same document,
 use `saved.is(links.eq(i))`. This [membership check](docs/benchmarks.md#saved-selection-membership)

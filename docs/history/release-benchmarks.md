@@ -3,6 +3,63 @@
 These reported CI and browser runs retain each checkpoint's publication status.
 See the [current summary](../benchmarks.md) for readiness.
 
+## 0.1.5 development CI before publication
+
+Both reports compare pooled Wasm with then-published 0.1.4 and Cheerio
+1.2.0 on the [shared workloads](../benchmarks.md#hosted-ci-and-browser-demo).
+The [CI script](../../scripts/ci/benchmark.mjs) uses 0.1.4 `load()` as the
+reference for **both** 0.1.5 modes. The last column compares 0.1.5 `load()`
+with 0.1.5 `loadFast()` directly. Each control compares two copies of the
+same mode.
+
+Each cell gives the median of paired reference/current elapsed-time ratios.
+Values above one favor the current mode. Parentheses give nominal 95% bounds
+for the Wasm pairs. Both runs retained every complete block. The displayed
+raw and filtered medians agree. The supplied tables omit release artifact
+hashes, timing samples and order breakdowns. Each run used a separate CI job.
+
+### Later 0.1.5 run
+
+The last report before publication covered 36 comparisons with 37 or 38
+blocks each (1,352 total). The supplied table omitted the commit ID.
+
+| Case | 0.1.5 mode | 0.1.4 `load` | Cheerio default | Cheerio htmlparser2 | Identical control | 0.1.5 `load` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| articles-120 | compatible | 1.078 (1.070–1.088) | 4.508 | 3.156 | 0.996 (0.988–1.003) | — |
+| articles-120 | fast | 1.142 (1.139–1.152) | 4.787 | 3.420 | 0.999 (0.992–1.005) | 1.110 (1.090–1.116) |
+| articles-600 | compatible | 1.070 (1.030–1.109) | 7.436 | 5.708 | 0.998 (0.967–1.026) | — |
+| articles-600 | fast | 1.161 (1.111–1.172) | 7.773 | 6.028 | 1.000 (0.979–1.029) | 1.080 (1.058–1.123) |
+| sitemap-600 | compatible | 1.054 (0.991–1.119) | 4.545 | 4.686 | 1.003 (0.988–1.024) | — |
+| sitemap-600 | fast | 0.990 (0.978–1.016) | 4.357 | 4.630 | 1.028 (1.010–1.055) | 1.030 (1.024–1.046) |
+| svg-300 | compatible | 1.234 (1.214–1.257) | 3.597 | 3.558 | 1.009 (0.996–1.015) | — |
+| svg-300 | fast | 1.139 (1.126–1.153) | 3.583 | 3.587 | 0.957 (0.951–0.967) | 1.034 (1.031–1.048) |
+
+The article and SVG intervals favored 0.1.5 over 0.1.4. Both sitemap
+intervals included one. Even two identical fast builds showed differences
+on the sitemap and SVG, so interpret small differences with caution.
+
+### `ed97966`
+
+This earlier run covered 36 comparisons with 26 or 27 blocks each
+(962 total).
+
+| Case | 0.1.5 mode | 0.1.4 `load` | Cheerio default | Cheerio htmlparser2 | Identical control | 0.1.5 `load` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| articles-120 | compatible | 1.066 (1.046–1.090) | 4.523 | 3.299 | 0.985 (0.975–0.993) | — |
+| articles-120 | fast | 1.134 (1.110–1.144) | 4.816 | 3.396 | 0.990 (0.922–1.010) | 1.084 (1.062–1.099) |
+| articles-600 | compatible | 1.073 (1.023–1.108) | 8.046 | 5.917 | 1.020 (0.967–1.041) | — |
+| articles-600 | fast | 1.151 (1.122–1.173) | 8.346 | 6.332 | 1.004 (0.992–1.051) | 1.051 (1.041–1.121) |
+| sitemap-600 | compatible | 1.029 (0.989–1.066) | 4.358 | 4.730 | 0.907 (0.795–1.007) | — |
+| sitemap-600 | fast | 0.987 (0.973–0.993) | 4.546 | 4.803 | 1.077 (0.989–1.233) | 1.011 (0.991–1.066) |
+| svg-300 | compatible | 1.204 (1.165–1.256) | 3.380 | 3.381 | 1.000 (0.988–1.015) | — |
+| svg-300 | fast | 1.158 (1.150–1.174) | 3.481 | 3.492 | 0.987 (0.975–0.999) | 1.012 (1.002–1.034) |
+
+The earlier fast sitemap interval favored 0.1.4. That result did not
+repeat in the later run. The Cheerio default ratios on 600 articles
+fell from 8.046 to 7.436 for compatible and 8.346 to 7.773 for fast
+between runs. The shared 0.1.4 comparison moved little on that workload.
+Separate runs cannot establish which implementation changed speed.
+
 ## 0.1.5 supplied CI reports for `3764dc5`, `e465348` and `2faff8d`
 
 All three supplied reports identify current 0.1.5, latest published 0.1.4 and
